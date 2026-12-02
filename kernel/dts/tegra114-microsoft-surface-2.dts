@@ -8,8 +8,9 @@
  * Not (yet) described here:
  *  - DSI panel (samsung,106hl02 has no mainline driver): the display keeps
  *    running on the UEFI GOP framebuffer (efifb).
- *  - Type Cover: it sits at I2C address 0x00 on i2c@7000c000 behind a
- *    detect GPIO and needs a hotplug driver that mainline doesn't have.
+ *  - Type Cover: described below, but needs two local patches (kernel/patches
+ *    in surface-2-arch-linux): the i2c-hotplug-gpio driver (posted upstream,
+ *    not merged) and letting the I2C core accept address 0x00.
  */
 /dts-v1/;
 
@@ -377,6 +378,24 @@
 		#clock-cells = <0>;
 		clock-frequency = <32768>;
 		clock-output-names = "pmic-oscillator";
+	};
+
+	/* Type Cover: hot-plugged, presence on GPIO S0, HID-over-I2C at 0x00 */
+	i2c-cover {
+		compatible = "i2c-hotplug-gpio";
+		#address-cells = <1>;
+		#size-cells = <0>;
+		interrupts-extended = <&gpio TEGRA_GPIO(S, 0) IRQ_TYPE_EDGE_BOTH>;
+		detect-gpios = <&gpio TEGRA_GPIO(S, 0) GPIO_ACTIVE_HIGH>;
+		i2c-parent = <&{/i2c@7000c000}>;
+
+		keyboard@0 {
+			compatible = "hid-over-i2c";
+			reg = <0x00>;
+			hid-descr-addr = <0x41>;
+			interrupt-parent = <&gpio>;
+			interrupts = <TEGRA_GPIO(C, 7) IRQ_TYPE_LEVEL_LOW>;
+		};
 	};
 
 	wifi_pwrseq: wifi-pwrseq {

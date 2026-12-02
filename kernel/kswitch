@@ -1,0 +1,54 @@
+#!/bin/bash
+# kswitch: install and switch Surface 2 kernels. Run as root on the tablet.
+#
+#   kswitch install <kit-dir>   copy a mainline kit (boot-*.efi, *.dtb, modules) onto the tablet
+#   kswitch safe                next boot: mainline kernel, CPU at its fixed boot clock
+#   kswitch fast                next boot: mainline kernel with DFLL CPU frequency scaling
+#   kswitch old                 next boot: Open-RT 5.17 (the kernel that shipped with the installer)
+#   kswitch status              show which kernel boots next
+#
+# The firmware always starts \boot.efi on the EFI partition, so "switching" means
+# copying the chosen kernel over boot.efi. The original is kept as boot-5.17.efi.
+#
+# If a mainline kernel doesn't boot, recover from the USB installer stick:
+#   boot it (Volume Down + Power), then in the WinPE command prompt type:
+#     diskpart            then: sel dis 0 / sel par 1 / assign letter=S / exit
+#     copy /y S:\boot-5.17.efi S:\boot.efi
+#     exit                (unplug the stick first; WinPE restarts the tablet)
+set -euo pipefail
+[ "$(id -u)" = 0 ] || { echo "run as root"; exit 1; }
+ESP=/boot/efi
+mkdir -p $ESP
+mountpoint -q $ESP || mount /dev/mmcblk0p1 $ESP
+
+[ -f $ESP/boot-5.17.efi ] || cp $ESP/boot.efi $ESP/boot-5.17.efi
+
+pick() {
+	[ -f "$ESP/$1" ] || { echo "$1 is not installed; run: kswitch install <kit-dir>"; exit 1; }
+	cp "$ESP/$1" $ESP/boot.efi.new && sync && mv $ESP/boot.efi.new $ESP/boot.efi && sync
+	echo "next boot: $1"
+}
+
+case "${1:-status}" in
+install)
+	K=${2:?kit directory}
+	for f in boot-safe.efi boot-fast.efi s2-mainline.dtb s2-mainline-dfll.dtb; do
+		install -m644 "$K/$f" $ESP/$f
+	done
+	tar -C / -xf "$K/modules.tar"
+	V=$(tar -tf "$K/modules.tar" | sed -n 's#^usr/lib/modules/\([^/]*\)/$#\1#p' | head -1)
+	[ -n "$V" ] && depmod "$V"
+	sync; echo "installed kernel $V (not active yet: run 'kswitch safe')"
+	;;
+safe) pick boot-safe.efi ;;
+fast) pick boot-fast.efi ;;
+old)  pick boot-5.17.efi ;;
+status)
+	cur=$(sha256sum $ESP/boot.efi | cut -c1-16)
+	for f in boot-5.17.efi boot-safe.efi boot-fast.efi; do
+		[ -f $ESP/$f ] && [ "$(sha256sum $ESP/$f | cut -c1-16)" = "$cur" ] && echo "next boot: $f"
+	done
+	echo "running now: $(uname -r)"
+	;;
+*) sed -n '2,10p' "$0"; exit 1 ;;
+esac
