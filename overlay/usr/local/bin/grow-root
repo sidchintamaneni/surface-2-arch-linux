@@ -1,0 +1,10 @@
+#!/bin/bash
+# One-time: grow the Arch partition to fill the internal storage
+exec >> /var/log/grow-root.log 2>&1
+echo "== $(date)"
+sfdisk --relocate gpt-bak-std /dev/mmcblk0 || true
+echo ", +" | sfdisk --no-reread --force -N 2 /dev/mmcblk0
+partx -u /dev/mmcblk0 || true
+resize2fs /dev/mmcblk0p2
+systemctl disable grow-root.service
+echo done

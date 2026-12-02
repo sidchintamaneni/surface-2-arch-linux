@@ -1,0 +1,7 @@
+[Unit]
+Description=Grow root partition to fill internal storage (one time)
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/grow-root
+[Install]
+WantedBy=multi-user.target

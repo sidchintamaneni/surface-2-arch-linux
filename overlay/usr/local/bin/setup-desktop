@@ -1,0 +1,31 @@
+#!/bin/bash
+# Run as root after wifi-connect. Installs a touch-friendly XFCE desktop.
+set -e
+[ "$(id -u)" = 0 ] || { echo 'Run as root: su -c setup-desktop'; exit 1; }
+echo "Waiting for correct clock (needed for package signatures)..."
+timedatectl set-ntp true || true
+for i in $(seq 1 60); do [ "$(date +%Y)" -ge 2025 ] && break; sleep 2; done
+date
+pacman-key --init
+pacman-key --populate archlinuxarm
+pacman -Sy --noconfirm archlinuxarm-keyring
+pacman -Syu --noconfirm
+pacman -S --noconfirm --needed sudo wpa_supplicant iw i2c-tools \
+  xorg-server xorg-xinit xf86-input-libinput \
+  xfce4 lightdm lightdm-gtk-greeter networkmanager network-manager-applet ttf-dejavu
+# optional apps: install each separately so one missing package can't break the rest
+for p in xfce4-goodies onboard squeekboard evince foliate mpv firefox chromium; do
+  pacman -S --noconfirm --needed "$p" || echo "(skipped $p - not available for armv7h)"
+done
+echo '%wheel ALL=(ALL:ALL) ALL' > /etc/sudoers.d/10-wheel; chmod 440 /etc/sudoers.d/10-wheel
+usermod -aG wheel,video,input alarm
+# switch Wi-Fi to NetworkManager (GUI applet) now that real packages exist
+systemctl disable wifi-start.service || true
+systemctl disable systemd-networkd || true
+systemctl enable NetworkManager
+mkdir -p /etc/NetworkManager/conf.d
+printf '[connection]\nwifi.powersave = 2\n' > /etc/NetworkManager/conf.d/wifi-powersave-off.conf
+systemctl enable lightdm
+echo
+echo "Desktop installed. Reboot with:  reboot"
+echo "After reboot, pick your Wi-Fi again from the network icon (top right)."

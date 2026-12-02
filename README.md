@@ -1,0 +1,213 @@
+# Arch Linux ARM on the Microsoft Surface 2
+
+Boot **Arch Linux ARM** on a Microsoft **Surface 2** (Tegra 4, 2013) from its internal storage, with Wi-Fi, the Type Cover, the touchscreen, and an optional XFCE desktop.
+
+This repo has **no prebuilt binaries**. `build.sh` downloads the [Open Surface RT](https://open-rt.gitbook.io/open-surfacert/) project's public Surface 2 files and assembles a USB installer from them. Everything that makes this possible is their work; this repo only glues the pieces together for Arch.
+
+> ⚠️ This permanently erases Windows RT from the tablet. Back up anything you care about first.
+
+---
+
+## Status
+
+| Works | Notes |
+|---|---|
+| Boot from internal storage (eMMC) | via the Surface 2 boot chain (see [How it boots](#how-it-boots)) |
+| Display, framebuffer console | `tegradrmfb`, 1920×1080 |
+| Touchscreen | Atmel `03EB:843C`, HID over I²C |
+| Type Cover (keyboard + trackpad) | `045E:07DA`, HID over I²C on `i2c-5`; it's hot-plugged and may take a moment to show up after boot |
+| Wi-Fi | Marvell 88W8797, `mwifiex_sdio` + bundled `wpa_supplicant` |
+| All 4 CPU cores | |
+
+| Doesn't work | Why |
+|---|---|
+| **USB port under Linux** (keyboards, sticks, everything) | The 5.17 Surface 2 kernel brings up the USB host but never sees a device (`tegra-phy … suspend ok`). The UEFI firmware *can* read USB, which is why a USB stick works for installing. |
+| Battery percentage | The kernel has the drivers (`bq27xxx`, `sbs-battery`), but the Surface 2 device tree has no battery node. The battery still charges normally. See [Battery](#battery-research-wanted). |
+| Bluetooth, cameras, microphones | Not supported by this kernel. |
+| Booting from microSD | The firmware can't boot from it. (Linux can use it as storage.) |
+| Newer kernels | No mainline or maintained Surface 2 kernel exists. 5.17-next from Open-RT is the newest one known to boot. |
+
+---
+
+## Is it a Surface 2 or a Surface RT?
+
+Both say "Surface" and "Windows RT" under the kickstand, so it's easy to mix them up. **They need different kernels**, and a Surface RT kernel on a Surface 2 (or the other way round) hangs silently at the Surface logo.
+
+| | Surface RT (2012) | **Surface 2 (2013)** |
+|---|---|---|
+| Back / kickstand | dark grey (titanium) | **silver** |
+| Kickstand angles | 1 | **2** |
+| SoC | Tegra 3 | **Tegra 4** |
+| Model number | 1516 | **1572** |
+
+This repo is **Surface 2 only**. For the Surface RT, use [Nura (postmarketOS)](https://wiki.postmarketos.org/wiki/Microsoft_Surface_RT_(microsoft-surface-rt)) or Open-RT's Raspberry Pi OS image.
+
+---
+
+## What you need
+
+- A Surface 2, charged to at least 50%
+- A USB stick, 4 GB or larger (it gets erased)
+- A **USB hub and a USB keyboard** for the jailbreak and installer steps. The Type Cover doesn't work in those menus. Afterwards, in Linux, only the Type Cover works.
+- A Linux machine to run `build.sh` (or a Linux VM). It needs about 30 GB free space.
+- [balenaEtcher](https://etcher.balena.io/) or `dd`
+
+---
+
+## Step 1 – Disable Secure Boot (jailbreak)
+
+The Surface 2 only boots Microsoft-signed code until you jailbreak it. Use the **[Tegra Jailbreak USB](https://windows-rt-devices.gitbook.io/windows/tools/tegra-jailbreak-usb)** (Golden Keys + Yahallo).
+
+1. Format a USB stick as **FAT32 with an MBR partition table**, and extract `Tegra_Jailbreak_USB.zip` to it.
+2. Plug the stick and a keyboard into a hub, and the hub into the Surface.
+3. **Boot from USB:** with the tablet off, hold **Volume Down**, tap **Power**, and let go of Volume Down when the Surface logo appears. Don't hold Power down; that forces a shutdown.
+4. Choose **Install Golden Keys**, then **Accept and Install**. The tablet reboots.
+5. Boot from USB again and choose **Install Yahallo**. It should say `SecureBoot = 0x0`. Then hold Power to turn it off.
+
+### If Yahallo fails with `0xc0000428` (signature error)
+
+Your Windows RT 8.1 has the post-October-2016 "jailbreak-killing" updates. The fix is to **wipe the internal storage** and run both steps again:
+
+1. In Windows, **Shift + Restart** → Troubleshoot → Advanced options → Command Prompt. If it asks for a BitLocker key, choose **Skip this drive**.
+2. **Unplug all USB drives and SD cards first**, so the only disk listed is the internal one (about 29 GB).
+3. Run `diskpart`, then `list disk`, `select disk 0`, `clean`, `exit`.
+4. The tablet will now boot-loop when you power it on normally. That's expected. Boot from the jailbreak USB with Volume Down, run **Install Golden Keys**, then **Install Yahallo**.
+
+---
+
+## Step 2 – Build the installer
+
+On a Linux machine:
+
+```bash
+sudo apt install xz-utils unzip curl fdisk e2fsprogs mtools ntfs-3g binutils python3   # Debian/Ubuntu
+git clone <this repo> && cd surface2-arch
+./build.sh
+```
+
+`build.sh`:
+1. Downloads three files from `files.open-rt.party/Linux/Distro/` (about 4 GB in total) into `downloads/`.
+2. Takes the **Arch Linux ARM** root filesystem from `archlinux-surface2.img.xz`.
+3. Takes the **Surface 2 boot chain and Linux 5.17 kernel** from `surface-2-rpi-bookworm-bootfiles.zip`.
+4. Takes **WinPE** and the matching **kernel modules, Wi-Fi firmware, `wpa_supplicant` and `i2c-tools`** from Open-RT's Raspberry Pi OS installer. The modules have to match the kernel exactly: `5.17.0-rc4-next-20220217-g21d89a4d51a7`.
+5. Adds the files in `overlay/` to the Arch root filesystem.
+6. Writes `out/arch-emmc.img` (the full internal-storage image) and `out/surface2-arch-installer.img.xz` (the USB stick image).
+
+## Step 3 – Flash the USB stick
+
+Use balenaEtcher with `out/surface2-arch-installer.img.xz`, or:
+
+```bash
+xz -dc out/surface2-arch-installer.img.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
+```
+
+> **macOS:** `dd` to `/dev/rdiskN` fails with `Operation not permitted` unless Terminal has Full Disk Access. Etcher avoids that problem.
+
+## Step 4 – Install to the internal storage
+
+1. Plug the installer stick and a USB keyboard (through a hub) into the Surface.
+2. Boot from USB (Volume Down + Power). **WinPE takes 1–3 minutes to load**; it's reading about 240 MB through the firmware's slow USB driver.
+3. A command window shows *"To install Arch Linux on this Surface 2, type: go"*. Type `go` and press Enter, then press any key at the warning.
+4. Wait for **DONE**. Writing about 2.2 GB takes a few minutes.
+5. **Unplug the USB stick**, then type `exit`. WinPE restarts the tablet.
+6. Let it boot normally, without Volume Down. You'll see four Tux penguins (one per CPU core), then a login prompt.
+
+## Step 5 – First boot
+
+Log in with **`alarm` / `alarm`**. The root password is **`root`**. Change both:
+
+```bash
+passwd
+su -c passwd
+```
+
+> `su` asks for **root's** password (`root`), not yours. There's no `sudo` until `setup-desktop` installs it. You can also log in as `root` on another console with **Ctrl+Alt+Fn+F2**.
+>
+> `sshd` is enabled out of the box: once Wi-Fi is up, `ssh alarm@<ip>` from another machine (root login over SSH is disabled; use `su`). That's much nicer than typing on the Type Cover.
+
+If the Type Cover doesn't respond right away, detach it and snap it back on. It's hot-plugged and appears as `hid-over-i2c 045E:07DA Keyboard` in `dmesg`.
+
+On first boot, `grow-root.service` expands the root partition to fill the internal storage. It writes a log to `/var/log/grow-root.log`.
+
+## Step 6 – Wi-Fi
+
+```bash
+su -c "wifi-connect 'Your Network' 'your-password'"
+```
+
+This loads `mwifiex_sdio`, writes `/etc/wpa_supplicant/wpa_supplicant-mlan0.conf`, starts the bundled `wpa_supplicant`, and gets an address over DHCP through `systemd-networkd`. The saved network reconnects at every boot through `wifi-start.service`.
+
+## Step 7 – Desktop (optional)
+
+```bash
+su -c setup-desktop
+reboot
+```
+
+This installs XFCE, LightDM, NetworkManager with its Wi-Fi applet, sudo, Xorg with libinput (touch and trackpad), and then, where available for armv7h, an on-screen keyboard, a PDF reader, an ebook reader, mpv and a browser. Expect 30–60 minutes over Wi-Fi. It also replaces the bundled `wpa_supplicant` with Arch's own packages and turns off Wi-Fi power saving.
+
+> `setup-desktop` waits for the clock to sync over NTP first. The Surface 2's RTC doesn't work under Linux (`hctosys: unable to read the hardware clock`), so the clock starts in 1970, and package signature checks fail until it's set.
+
+---
+
+## How it boots
+
+```
+UEFI firmware (Secure Boot disabled by Yahallo)
+  └─ \EFI\Boot\bootarm.efi          Microsoft Windows Boot Manager (signed)
+      └─ \EFI\Microsoft\Boot\bcd     modified BCD from Open-RT ("lol hax")
+          └─ \test.efi               Open-RT loader
+              └─ \boot.efi           Linux 5.17 EFI-stub kernel (Open-RT, patched)
+                    reads \cmdline.txt:
+                    dtb=tegra114-microsoft-surface-2.dtb root=/dev/mmcblk0p2 rootwait rw console=tty1 cpuidle.off=1
+```
+
+Internal storage layout (`arch-emmc.img`, GPT):
+
+| # | Type | Size | Contents |
+|---|---|---|---|
+| 1 | EFI System (FAT32) | 256 MB | boot chain above; `bootarm.efi` is also copied to `\EFI\Microsoft\Boot\bootmgfw.efi` |
+| 2 | Linux | grows to fill the disk | Arch Linux ARM + `overlay/` + bundled bits in `/opt/wpa` |
+
+The installer stick is GPT with a single FAT32 partition holding Open-RT's WinPE, plus `arch-emmc.img`. `go.bat` runs `diskpart` (`sel dis 0`, `clean`) and then `wdd if=arch-emmc.img of=\\.\PHYSICALDRIVE0`.
+
+---
+
+## Lessons learned (things that **don't** work, so you don't try them again)
+
+- **Starting `boot.efi` directly from a UEFI shell hangs** on the Surface 2. The UEFI shell runs fine (so Secure Boot really is off), but the kernel only boots when started through `bootmgr → bcd → test.efi`.
+- **The root filesystem can't live on USB.** Linux can't see USB on this kernel. The kernel stops at `Waiting for root device /dev/sda2...`.
+- **There's no initramfs trick either.** This `boot.efi` stub has the `initrd=` command-line loader compiled out, and `test.efi` doesn't provide `LINUX_EFI_INITRD_MEDIA_GUID`. That's why the install goes through WinPE, whose USB drivers work.
+- **Surface RT kernels and images** (Nura/postmarketOS, Open-RT's Surface RT kernel) **hang silently** on a Surface 2. Check the model first.
+- **Nura (postmarketOS) lists the Surface 2 as "not booting".**
+- **Open-RT's `archlinux-surface2.img.xz` on its own** uses an old 3.4 kernel with U-Boot from microSD. We only use its root filesystem.
+- **Firmware and FAT:** the Surface firmware is picky. Open-RT notes that FAT32 created on Linux with the "proper" type sometimes isn't recognized, and `W95 FAT32 (LBA)` is safest on MBR sticks. The GPT sticks produced here boot fine.
+- **macOS:** it never auto-mounts EFI System Partitions (`diskutil mount diskNs1`). Raw `dd` needs Full Disk Access.
+
+## Battery (research wanted)
+
+`/sys/class/power_supply` is empty because the Surface 2 DTB doesn't describe a fuel gauge. To help, run:
+
+```bash
+su -c 'for b in 0 1 2 3 4; do echo "== bus $b"; i2cdetect -y -r $b; done'
+```
+
+Then compare the addresses that respond with the devices listed under `/sys/bus/i2c/devices/`. Likely candidates are `0x0b` (SBS smart battery), `0x55` (TI bq27xxx) and `0x36` (Maxim). If you find one, adding a node like this to the DTB should work:
+
+```dts
+battery@55 { compatible = "ti,bq27500"; reg = <0x55>; };
+```
+
+Please open an issue or PR with your findings.
+
+---
+
+## Credits
+
+- **[Open Surface RT](https://open-rt.gitbook.io/open-surfacert/)**: Surface 2 kernel, boot chain, WinPE installer, Raspberry Pi OS and Arch images. This repo wouldn't exist without them.
+- **Yahallo**: @imbushuo, @Jeybee, @Leander. **Golden Keys**: @never_released & TheWack0lian. **Tegra Jailbreak USB**: @jwa4, @lgibson02.
+- **[Arch Linux ARM](https://archlinuxarm.org/)**.
+
+## License
+
+The scripts and docs in this repo are MIT licensed (see `LICENSE`). The files `build.sh` downloads (Windows PE, Microsoft Boot Manager, the Linux kernel, Debian and Arch binaries) are covered by their own licenses and **must not be committed to this repo**.

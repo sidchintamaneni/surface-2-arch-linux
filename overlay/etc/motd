@@ -1,0 +1,8 @@
+
+ Arch Linux on Surface 2
+ ------------------------
+ 1. Connect Wi-Fi:      su -c "wifi-connect 'Network Name' 'password'"
+ 2. Install desktop:    su -c setup-desktop        (30-60 min)
+ Battery scan:          su -c "i2cdetect -y -r 0"   (buses 0-4)
+ Root password: root  (change it with: passwd)
+

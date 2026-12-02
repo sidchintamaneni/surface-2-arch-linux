@@ -1,0 +1,11 @@
+[Unit]
+Description=Wi-Fi (bundled wpa_supplicant) using saved network
+After=systemd-udevd.service
+Wants=network.target
+Before=network.target
+[Service]
+ExecStart=/usr/local/bin/wifi-start
+Restart=on-failure
+RestartSec=5
+[Install]
+WantedBy=multi-user.target
