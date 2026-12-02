@@ -1,0 +1,32 @@
+#!/bin/bash
+# Auto-rotate screen + touchscreen on the Surface 2 (runs in the user's X session via XDG autostart).
+# Reads the HID sensor hub accelerometer directly. It uses the Windows axis convention:
+#   upright landscape: y = -1g, face up: z = -1g, left edge up: x = +1g.
+# (iio-sensor-proxy assumes the Linux convention and reports "face-down" / "undefined" here.)
+# Stays in landscape while the Type Cover (045E:07DA) is attached.
+D=$(dirname "$(grep -l '^accel_3d$' /sys/bus/iio/devices/iio:device*/name 2>/dev/null | head -1)")
+[ -r "$D/in_accel_x_raw" ] || { echo "auto-rotate: no accelerometer"; exit 0; }
+OUT=$(xrandr | awk '/ connected/{print $1; exit}')
+TH=550          # ~0.55 g; below this the tablet is too flat to decide
+cur=""; cand=""; n=0
+apply() {
+  case $1 in
+    normal)   M="1 0 0 0 1 0 0 0 1" ;;
+    left)     M="0 -1 1 1 0 0 0 0 1" ;;
+    right)    M="0 1 0 -1 0 1 0 0 1" ;;
+    inverted) M="-1 0 1 0 -1 1 0 0 1" ;;
+  esac
+  xrandr --output "$OUT" --rotate "$1"
+  xinput list --name-only | grep '03EB:843C' | while read -r t; do xinput set-prop "$t" 'Coordinate Transformation Matrix' $M; done
+}
+while sleep 0.7; do
+  x=$(<"$D/in_accel_x_raw"); y=$(<"$D/in_accel_y_raw")
+  ax=${x#-}; ay=${y#-}; o=""
+  if   [ "$ay" -ge "$ax" ] && [ "$ay" -gt $TH ]; then [ "$y" -lt 0 ] && o=normal || o=inverted
+  elif [ "$ax" -gt "$ay" ] && [ "$ax" -gt $TH ]; then [ "$x" -gt 0 ] && o=left || o=right
+  fi
+  [ -e /dev/null ] && grep -qs '045E:07DA' /proc/bus/input/devices && o=normal
+  [ -z "$o" ] && continue
+  if [ "$o" = "$cand" ]; then n=$((n+1)); else cand=$o; n=1; fi
+  [ $n -ge 2 ] && [ "$o" != "$cur" ] && { apply "$o"; cur=$o; }
+done

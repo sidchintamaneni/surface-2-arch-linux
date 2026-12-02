@@ -164,6 +164,7 @@ Everything in it was tested on a real Surface 2:
 | Firefox `user.js` | One content process, no smooth scrolling or animations, unloads tabs when memory is low |
 | Speakers unmuted, PipeWire + `pavucontrol` | WM8962 codec works; the ALSA mixer starts with the speaker path off |
 | mpv: `hwdec=no`, YouTube at 720p **H.264** | No hardware video decode; H.264 is the cheapest codec to decode in software. 720p plays, 1080p doesn't. Avoid YouTube in Firefox (VP9/AV1) |
+| Auto-rotate (`auto-rotate`) | Reads the HID accelerometer directly. It uses the **Windows** axis convention (upright: y=−1 g, face up: z=−1 g), so `iio-sensor-proxy` reports "face-down"/"undefined" and is masked. Locked to landscape while the Type Cover is attached |
 | Power button → **Ask** | Only `s2idle` exists and `cpuidle.off=1`, so suspend saves almost nothing and resume is untested |
 | **Onboard** keyboard, docked at the bottom, keyboard button in the top panel, also on the lock and login screens | See below |
 

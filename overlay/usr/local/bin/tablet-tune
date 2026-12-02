@@ -78,6 +78,11 @@ if [ $have = 0 ] && X -p /panels/panel-1/plugin-ids >/dev/null 2>&1; then
   ue xfce4-panel -r
 fi
 
+say "Auto-rotate (screen + touch), landscape-locked while the Type Cover is attached"
+printf '[Desktop Entry]\nType=Application\nName=Auto rotate\nExec=/usr/local/bin/auto-rotate\nX-GNOME-Autostart-enabled=true\n' > /etc/xdg/autostart/auto-rotate.desktop
+systemctl mask iio-sensor-proxy 2>/dev/null   # wrong axis convention for this sensor hub
+pkill -f /usr/local/bin/auto-rotate; ue setsid -f /usr/local/bin/auto-rotate >/dev/null 2>&1
+
 say "Firefox: lighter (one content process, no smooth scrolling/animations, dark)"
 for P in $H/.mozilla/firefox/*.default* $H/.config/mozilla/firefox/*.default*; do [ -d "$P" ] || continue
 cat > "$P/user.js" <<'J'
