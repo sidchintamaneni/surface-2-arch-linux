@@ -1,0 +1,112 @@
+#!/bin/bash
+# Make the Surface 2 nicer to use as a tablet after setup-desktop. Run as root:  tablet-tune [username]
+# Every step here was tested on a real Surface 2 (Linux 5.17, XFCE 4.20, Dec 2026).
+set -u
+[ "$(id -u)" = 0 ] || { echo 'Run as root: su -c "tablet-tune <user>"'; exit 1; }
+U=${1:-$(getent passwd 1000 | cut -d: -f1)}; H=$(getent passwd "$U" | cut -d: -f6); UID_=$(id -u "$U")
+DISP=$(ls /tmp/.X11-unix 2>/dev/null | sed -n 's/^X//p' | sort -n | tail -1)
+ue() { runuser -u "$U" -- env XDG_RUNTIME_DIR=/run/user/$UID_ DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$UID_/bus DISPLAY=:${DISP:-0} XAUTHORITY=$H/.Xauthority "$@"; }
+say() { printf '\n==> %s\n' "$*"; }
+
+say "Packages (sound, video, on-screen keyboard helpers)"
+pacman -S --noconfirm --needed alsa-utils pipewire-pulse pipewire-alsa wireplumber pavucontrol yt-dlp mpv onboard xdotool xorg-xrandr xorg-xinput
+
+say "Swap: 1 GB swap file (this kernel has no zram)"
+if ! swapon --show | grep -q /swapfile; then
+  fallocate -l 1G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile
+  grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap defaults,pri=10 0 0' >> /etc/fstab
+fi
+printf 'vm.swappiness=60\nvm.vfs_cache_pressure=50\n' > /etc/sysctl.d/90-surface.conf; sysctl -q -p /etc/sysctl.d/90-surface.conf
+
+say "Speakers: unmute and save mixer state"
+amixer -q -c0 sset Speakers on; amixer -q -c0 sset Headphones on
+amixer -q -c0 sset Speaker 85% unmute; amixer -q -c0 sset Headphone 70% unmute; amixer -q -c0 sset Digital 90%
+alsactl store
+ue systemctl --user enable --now pipewire pipewire-pulse wireplumber
+
+say "XFCE: dark theme, compositor off (no GPU acceleration on this kernel), power button asks"
+ue xfconf-query -c xfwm4 -p /general/use_compositing -n -t bool -s false
+ue xfconf-query -c xfwm4 -p /general/theme -n -t string -s Default
+ue xfconf-query -c xsettings -p /Net/ThemeName -n -t string -s Adwaita-dark
+ue xfconf-query -c xsettings -p /Net/IconThemeName -n -t string -s Adwaita
+ue xfconf-query -c xsettings -p /Net/EnableEventSounds -n -t bool -s false
+ue xfconf-query -c xsettings -p /Gtk/CursorBlink -n -t bool -s false
+ue gsettings set org.gnome.desktop.interface color-scheme prefer-dark
+# suspend is only s2idle and cpuidle is off on this kernel, so don't make the power button suspend
+ue xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/power-button-action -n -t uint -s 3
+
+say "Onboard on-screen keyboard"
+# touch-input=none + XTest: the Atmel touchscreen's XInput multitouch events don't reach Onboard's keys.
+# docked: an undocked Onboard window makes xfwm4 move keyboard focus to its internal no-focus window,
+#         so keystrokes go nowhere. A docked (_NET_WM_WINDOW_TYPE_DOCK) keyboard doesn't steal focus.
+ue gsettings set org.onboard.keyboard key-synth 'XTest'
+ue gsettings set org.onboard.keyboard touch-input 'none'
+ue gsettings set org.onboard.keyboard input-event-source 'GTK'
+ue gsettings set org.onboard.window force-to-top true
+ue gsettings set org.onboard.window docking-enabled true
+ue gsettings set org.onboard.window docking-edge 'bottom'
+ue gsettings set org.onboard.window docking-shrink-workarea true
+ue gsettings set org.onboard.auto-show enabled true
+ue gsettings set org.onboard.icon-palette in-use false
+ue gsettings set org.onboard show-status-icon false
+ue gsettings set org.onboard theme /usr/share/onboard/themes/Nightshade.theme
+ue gsettings set org.gnome.desktop.a11y.applications screen-keyboard-enabled true
+ue gsettings set org.gnome.desktop.interface toolkit-accessibility true
+cp -f /usr/share/applications/onboard.desktop /etc/xdg/autostart/onboard.desktop 2>/dev/null
+# on the lock screen (xfce4-screensaver) and the LightDM login screen
+ue xfconf-query -c xfce4-screensaver -p /lock/embedded-keyboard/enabled -n -t bool -s true
+ue xfconf-query -c xfce4-screensaver -p /lock/embedded-keyboard/command -n -t string -s "onboard -e"
+G=/etc/lightdm/lightdm-gtk-greeter.conf
+if ! grep -q '^keyboard=onboard' $G 2>/dev/null; then
+  grep -q '^\[greeter\]' $G 2>/dev/null || echo '[greeter]' >> $G
+  sed -i '/^\[greeter\]/a keyboard=onboard --xid\na11y-states=+keyboard\ntheme-name=Adwaita-dark\nicon-theme-name=Adwaita' $G
+fi
+
+say "Panel button to show/hide the keyboard"
+X() { ue xfconf-query -c xfce4-panel "$@"; }
+have=0; for p in $(X -l | grep -E '^/plugins/plugin-[0-9]+$'); do grep -qs onboard-toggle $H/.config/xfce4/panel/launcher-${p##*-}/*.desktop && have=1; done
+if [ $have = 0 ] && X -p /panels/panel-1/plugin-ids >/dev/null 2>&1; then
+  N=$(( $(X -l | grep -oE '^/plugins/plugin-[0-9]+' | grep -oE '[0-9]+$' | sort -n | tail -1) + 1 ))
+  mkdir -p $H/.config/xfce4/panel/launcher-$N
+  printf '[Desktop Entry]\nType=Application\nName=On-screen keyboard\nExec=/usr/local/bin/onboard-toggle\nIcon=input-keyboard\n' > $H/.config/xfce4/panel/launcher-$N/onboard-toggle.desktop
+  chown -R "$U": $H/.config/xfce4/panel/launcher-$N
+  X -p /plugins/plugin-$N -n -t string -s launcher
+  X -p /plugins/plugin-$N/items -n -a -t string -s onboard-toggle.desktop
+  mapfile -t IDS < <(X -p /panels/panel-1/plugin-ids | tail -n +3 | grep -E '^[0-9]+$')
+  pos=$(( ${#IDS[@]} > 3 ? ${#IDS[@]} - 3 : ${#IDS[@]} )); NEW=("${IDS[@]:0:$pos}" "$N" "${IDS[@]:$pos}")
+  A=(); for i in "${NEW[@]}"; do A+=(-t int -s "$i"); done; X -p /panels/panel-1/plugin-ids -a "${A[@]}"
+  ue xfce4-panel -r
+fi
+
+say "Firefox: lighter (one content process, no smooth scrolling/animations, dark)"
+for P in $H/.mozilla/firefox/*.default* $H/.config/mozilla/firefox/*.default*; do [ -d "$P" ] || continue
+cat > "$P/user.js" <<'J'
+user_pref("dom.ipc.processCount", 1);
+user_pref("dom.ipc.processCount.webIsolated", 1);
+user_pref("fission.autostart", false);
+user_pref("general.smoothScroll", false);
+user_pref("toolkit.cosmeticAnimations.enabled", false);
+user_pref("ui.prefersReducedMotion", 1);
+user_pref("ui.systemUsesDarkTheme", 1);
+user_pref("layout.css.prefers-color-scheme.content-override", 0);
+user_pref("browser.sessionhistory.max_total_viewers", 0);
+user_pref("browser.tabs.unloadOnLowMemory", true);
+user_pref("media.autoplay.default", 5);
+user_pref("reader.color_scheme", "dark");
+J
+chown "$U": "$P/user.js"; done
+
+say "mpv: software decoding friendly defaults (720p H.264 for YouTube)"
+mkdir -p $H/.config/mpv
+cat > $H/.config/mpv/mpv.conf <<'M'
+profile=fast
+hwdec=no
+vo=x11
+framedrop=vo
+cache=yes
+demuxer-max-bytes=50MiB
+ytdl-format=bestvideo[height<=720][vcodec^=avc1]+bestaudio[acodec^=mp4a]/best[height<=720][vcodec^=avc1]/best[height<=480]
+M
+chown -R "$U": $H/.config/mpv
+
+say "Done. Restart Firefox, and log out/in once so every setting is picked up."

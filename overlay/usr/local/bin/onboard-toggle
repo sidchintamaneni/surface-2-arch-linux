@@ -1,0 +1,4 @@
+#!/bin/bash
+# Show/hide the Onboard on-screen keyboard (panel button). Starts it if it isn't running.
+pgrep -u "$USER" -f /usr/bin/onboard >/dev/null || { onboard & exit 0; }
+dbus-send --type=method_call --dest=org.onboard.Onboard /org/onboard/Onboard/Keyboard org.onboard.Onboard.Keyboard.ToggleVisible

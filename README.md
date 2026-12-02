@@ -22,7 +22,7 @@ This repo has **no prebuilt binaries**. `build.sh` downloads the [Open Surface R
 | Doesn't work | Why |
 |---|---|
 | **USB port under Linux** (keyboards, sticks, everything) | The 5.17 Surface 2 kernel brings up the USB host but never sees a device (`tegra-phy … suspend ok`). The UEFI firmware *can* read USB, which is why a USB stick works for installing. |
-| Battery percentage | The kernel has the drivers (`bq27xxx`, `sbs-battery`), but the Surface 2 device tree has no battery node. The battery still charges normally. See [Battery](#battery-research-wanted). |
+| Battery percentage (the battery itself works, and the tablet runs fine unplugged) | The kernel has the drivers (`bq27xxx`, `sbs-battery`), but the Surface 2 device tree has no battery node. The battery still charges normally. See [Battery](#battery-research-wanted). |
 | Bluetooth, cameras, microphones | Not supported by this kernel. |
 | Booting from microSD | The firmware can't boot from it. (Linux can use it as storage.) |
 | Newer kernels | No mainline or maintained Surface 2 kernel exists. 5.17-next from Open-RT is the newest one known to boot. |
@@ -146,7 +146,41 @@ reboot
 
 This installs XFCE, LightDM, NetworkManager with its Wi-Fi applet, sudo, Xorg with libinput (touch and trackpad), and then, where available for armv7h, the Onboard on-screen keyboard (it starts at login and pops up when you tap a text field; Squeekboard is Wayland-only and won't work under XFCE/X11), a PDF reader, an ebook reader, mpv and a browser. Expect 30–60 minutes over Wi-Fi. It also replaces the bundled `wpa_supplicant` with Arch's own packages and turns off Wi-Fi power saving.
 
-> `setup-desktop` waits for the clock to sync over NTP first. The Surface 2's RTC doesn't work under Linux (`hctosys: unable to read the hardware clock`), so the clock starts in 1970, and package signature checks fail until it's set.
+> `setup-desktop` waits for the clock to sync over NTP first. On a freshly installed system the clock may still be wrong until NTP has synced once (the Palmas RTC keeps it afterwards), and pacman's signature checks fail with a wrong clock.
+
+## Step 8 – Tablet tuning (recommended)
+
+```bash
+su -c "tablet-tune $USER"
+```
+
+Everything in it was tested on a real Surface 2:
+
+| What | Why |
+|---|---|
+| 1 GB swap file, `swappiness=60` | Only 2 GB RAM and no zram in this kernel; without swap, Firefox freezes the whole desktop |
+| xfwm4 compositor **off** | No GPU acceleration, so every shadow and fade is drawn by the CPU. Turning it off makes dragging and scrolling noticeably snappier |
+| Adwaita-dark everywhere | Dark mode (GTK, Firefox, the LightDM login screen, Onboard) |
+| Firefox `user.js` | One content process, no smooth scrolling or animations, unloads tabs when memory is low |
+| Speakers unmuted, PipeWire + `pavucontrol` | WM8962 codec works; the ALSA mixer starts with the speaker path off |
+| mpv: `hwdec=no`, YouTube at 720p **H.264** | No hardware video decode; H.264 is the cheapest codec to decode in software. 720p plays, 1080p doesn't. Avoid YouTube in Firefox (VP9/AV1) |
+| Power button → **Ask** | Only `s2idle` exists and `cpuidle.off=1`, so suspend saves almost nothing and resume is untested |
+| **Onboard** keyboard, docked at the bottom, keyboard button in the top panel, also on the lock and login screens | See below |
+
+### On-screen keyboard gotchas (Onboard on XFCE)
+
+- **Keys light up but nothing gets typed** happens because a floating Onboard window makes xfwm4 move keyboard focus to its internal no-focus window. A **docked** Onboard (`org.onboard.window docking-enabled true`, `force-to-top true`) is a `_NET_WM_WINDOW_TYPE_DOCK` window, and the focus stays in your app.
+- Set `touch-input` to `none` and `key-synth` to `XTest`, so taps act as plain clicks (the Atmel touchscreen's XInput multitouch events are unreliable).
+- Squeekboard is Wayland-only, so it does nothing under XFCE/X11.
+
+## Performance: what's possible, what isn't
+
+Measured on the device (`/dev/mem`, CAR registers):
+
+- The CPU runs at a **fixed 1224 MHz** (12 MHz crystal × PLLX N=102). The Surface 2's Tegra 4 is rated for **1.7 GHz**. This 5.17 kernel can't scale it, because there's no Tegra114 DFLL/cpufreq support and no `vdd-cpu` rail in the DTB.
+- **Mainline now has it.** Tegra114 DFLL + CVB tables (`clk-tegra124-dfll-fcpu.c`) and Tegra114 support in `tegra124-cpufreq` were merged by Svyatoslav Ryhel (2025). A newer kernel, or a backport of those ~5 patches plus a Surface 2 DT node for the DFLL and CPU rail, could give about 40% more CPU. **Help wanted.**
+- **GPU:** there's no 3D driver for Tegra 4 (GR3D on T114 is undocumented). 2D (GR2D via host1x) might be reachable with opentegra-style work.
+- **Sensors (for whoever adds auto-rotate, ambient light etc.):** a HID sensor hub on `i2c-0 0x28` (`045E:07BD`) exposes `accel_3d`, `gyro_3d`, `dev_rotation` and `als` via IIO. There's also `nct1008` (temperature, `2-004c`), `tps65090` (charger, `4-0048`) and `palmas` (PMIC/RTC, `4-0058`).
 
 ---
 
