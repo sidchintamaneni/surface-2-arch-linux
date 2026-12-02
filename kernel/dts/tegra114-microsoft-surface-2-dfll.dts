@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Microsoft Surface 2 with CPU frequency scaling: the DFLL drives vdd_cpu
+ * (Palmas SMPS123) over PWR_I2C, and tegra124-cpufreq uses it as the CPU
+ * clock. Kept separate from the base DT until it's proven on hardware.
+ */
+#include "tegra114-microsoft-surface-2.dts"
+
+&dfll {
+	status = "okay";
+	vdd-cpu-supply = <&vdd_cpu>;
+	nvidia,i2c-fs-rate = <400000>;
+};
