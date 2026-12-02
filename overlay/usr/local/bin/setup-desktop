@@ -6,6 +6,10 @@ echo "Waiting for correct clock (needed for package signatures)..."
 timedatectl set-ntp true || true
 for i in $(seq 1 60); do [ "$(date +%Y)" -ge 2025 ] && break; sleep 2; done
 date
+# pacman 7 sandboxes downloads with Landlock, which the Surface 2's 5.17 kernel lacks.
+grep -q '^DisableSandbox' /etc/pacman.conf || sed -i '/^\[options\]/a DisableSandbox' /etc/pacman.conf
+# We boot Open-RT's 5.17 boot.efi from the ESP; Arch's kernel package is never used, so don't install/upgrade it.
+grep -q '^IgnorePkg.*linux-armv7' /etc/pacman.conf || sed -i '/^\[options\]/a IgnorePkg = linux-armv7 linux-armv7-headers' /etc/pacman.conf
 pacman-key --init
 pacman-key --populate archlinuxarm
 pacman -Sy --noconfirm archlinuxarm-keyring

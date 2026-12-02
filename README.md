@@ -182,6 +182,7 @@ The installer stick is GPT with a single FAT32 partition holding Open-RT's WinPE
 - **Nura (postmarketOS) lists the Surface 2 as "not booting".**
 - **Open-RT's `archlinux-surface2.img.xz` on its own** uses an old 3.4 kernel with U-Boot from microSD. We only use its root filesystem.
 - **Firmware and FAT:** the Surface firmware is picky. Open-RT notes that FAT32 created on Linux with the "proper" type sometimes isn't recognized, and `W95 FAT32 (LBA)` is safest on MBR sticks. The GPT sticks produced here boot fine.
+- **pacman 7's download sandbox needs Landlock**, which the 5.17 kernel doesn't have (`restricting filesystem access failed because Landlock is not supported by the kernel` → `failed to retrieve some files`). `setup-desktop` adds `DisableSandbox` to `/etc/pacman.conf`. It also adds `IgnorePkg = linux-armv7`, because Arch's own kernel is never booted here.
 - **macOS:** it never auto-mounts EFI System Partitions (`diskutil mount diskNs1`). Raw `dd` needs Full Disk Access.
 
 ## Battery (research wanted)
