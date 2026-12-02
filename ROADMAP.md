@@ -1,5 +1,11 @@
 # Roadmap
 
+## Upstream-ish base: libre-tegra (codeberg.org/libre-tegra)
+- `linux` (branch `stable`): Linux 7.3.1 + experimental Tegra patches, `grate_defconfig` / `pmos.config`. Use this as the kernel base instead of vanilla mainline: it carries the grate host1x/GR3D work the Mesa driver needs.
+- `mesa` (branch `grate-wip`): Gallium driver "grate", with **"grate: support Tegra114"** (Sep 2026). Possible OpenGL acceleration on the Surface 2. Experimental.
+- `fusee-tools` / `fusee-launcher-new` / `tegrarcm`: RCM (USB recovery) tooling for T114. Worth checking whether the Surface 2 can enter RCM, which would make kernel testing unbrickable.
+- `user-documentation`, `firmware`: reference material.
+
 ## Mainline kernel (next)
 Goal: replace Open-RT's 5.17-next `boot.efi` with a current mainline kernel.
 
