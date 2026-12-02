@@ -18,7 +18,7 @@ pacman -S --noconfirm --needed sudo wpa_supplicant iw i2c-tools \
   xorg-server xorg-xinit xf86-input-libinput \
   xfce4 lightdm lightdm-gtk-greeter networkmanager network-manager-applet ttf-dejavu
 # optional apps: install each separately so one missing package can't break the rest
-for p in xfce4-goodies onboard squeekboard evince foliate mpv firefox chromium; do
+for p in xfce4-goodies onboard evince foliate mpv firefox chromium; do
   pacman -S --noconfirm --needed "$p" || echo "(skipped $p - not available for armv7h)"
 done
 echo '%wheel ALL=(ALL:ALL) ALL' > /etc/sudoers.d/10-wheel; chmod 440 /etc/sudoers.d/10-wheel
@@ -30,6 +30,30 @@ systemctl enable NetworkManager
 mkdir -p /etc/NetworkManager/conf.d
 printf '[connection]\nwifi.powersave = 2\n' > /etc/NetworkManager/conf.d/wifi-powersave-off.conf
 systemctl enable lightdm
+# On-screen keyboard: start Onboard at login, pop up on text fields, show a floating icon when hidden.
+if command -v onboard >/dev/null; then
+  mkdir -p /etc/xdg/autostart /etc/dconf/db/local.d /etc/dconf/profile
+  cp -f /usr/share/applications/onboard.desktop /etc/xdg/autostart/onboard.desktop 2>/dev/null || true
+  printf 'user-db:user\nsystem-db:local\n' > /etc/dconf/profile/user
+  cat > /etc/dconf/db/local.d/10-onboard <<'DC'
+[org/onboard/auto-show]
+enabled=true
+
+[org/onboard]
+show-status-icon=true
+theme='/usr/share/onboard/themes/Nightshade.theme'
+
+[org/onboard/icon-palette]
+in-use=true
+
+[org/gnome/desktop/a11y/applications]
+screen-keyboard-enabled=true
+
+[org/gnome/desktop/interface]
+toolkit-accessibility=true
+DC
+  dconf update 2>/dev/null || true
+fi
 echo
 echo "Desktop installed. Reboot with:  reboot"
 echo "After reboot, pick your Wi-Fi again from the network icon (top right)."

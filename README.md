@@ -144,7 +144,7 @@ su -c setup-desktop
 reboot
 ```
 
-This installs XFCE, LightDM, NetworkManager with its Wi-Fi applet, sudo, Xorg with libinput (touch and trackpad), and then, where available for armv7h, an on-screen keyboard, a PDF reader, an ebook reader, mpv and a browser. Expect 30–60 minutes over Wi-Fi. It also replaces the bundled `wpa_supplicant` with Arch's own packages and turns off Wi-Fi power saving.
+This installs XFCE, LightDM, NetworkManager with its Wi-Fi applet, sudo, Xorg with libinput (touch and trackpad), and then, where available for armv7h, the Onboard on-screen keyboard (it starts at login and pops up when you tap a text field; Squeekboard is Wayland-only and won't work under XFCE/X11), a PDF reader, an ebook reader, mpv and a browser. Expect 30–60 minutes over Wi-Fi. It also replaces the bundled `wpa_supplicant` with Arch's own packages and turns off Wi-Fi power saving.
 
 > `setup-desktop` waits for the clock to sync over NTP first. The Surface 2's RTC doesn't work under Linux (`hctosys: unable to read the hardware clock`), so the clock starts in 1970, and package signature checks fail until it's set.
 
