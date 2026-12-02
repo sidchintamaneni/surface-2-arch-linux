@@ -222,19 +222,17 @@ The installer stick is GPT with a single FAT32 partition holding Open-RT's WinPE
 
 ## Battery (research wanted)
 
-`/sys/class/power_supply` is empty because the Surface 2 DTB doesn't describe a fuel gauge. To help, run:
+`/sys/class/power_supply` is empty: the Surface 2 DTB doesn't describe a fuel gauge. The battery itself works (charges, runs the tablet unplugged). What we know so far (`i2cdetect -r`, Dec 2026):
 
-```bash
-su -c 'for b in 0 1 2 3 4; do echo "== bus $b"; i2cdetect -y -r $b; done'
-```
+| Bus | Address | Status |
+|---|---|---|
+| i2c-0 | `0x08` | No driver. Byte registers `24 04 03 35 00 00 98 20 03 00 00 00 01 fa 02 64 00 04 09…`, constant over 90 s while unplugged and replugged, so probably **not** the gauge |
+| i2c-0 | `0x28` | HID sensor hub (accel/gyro/ALS) |
+| i2c-2 | `0x2d`, `0x4a`, `0x4b` | No driver, not SBS/bq27xxx-shaped |
+| i2c-4 | `0x48` | TPS65090 (charger + power FETs); `tps65090-charger` has no DT node, so no AC/charging status yet |
+| i2c-4 | `0x58–0x5b` | Palmas PMIC |
 
-Then compare the addresses that respond with the devices listed under `/sys/bus/i2c/devices/`. Likely candidates are `0x0b` (SBS smart battery), `0x55` (TI bq27xxx) and `0x36` (Maxim). If you find one, adding a node like this to the DTB should work:
-
-```dts
-battery@55 { compatible = "ti,bq27500"; reg = <0x55>; };
-```
-
-Please open an issue or PR with your findings.
+There's no SBS battery (`0x0b`) or TI bq27xxx (`0x55`) on any Tegra I²C bus. Next things to try: a `tps65090-charger` DT node (AC online + charging/done), and checking whether the gauge sits behind the HID sensor hub. If you have a Surface 2 and a lead, please open an issue.
 
 ---
 
