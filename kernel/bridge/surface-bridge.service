@@ -1,0 +1,10 @@
+[Unit]
+Description=Command bridge (polls the host for commands)
+After=network-online.target
+Wants=network-online.target
+[Service]
+ExecStart=/usr/local/bin/surface-bridge
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=multi-user.target

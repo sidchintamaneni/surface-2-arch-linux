@@ -44,6 +44,16 @@ The first mainline test showed a black screen, and recovering meant a full reins
 - 2026-12-03 `boot-safe.efi`: **black screen** after the Surface logo, no Wi-Fi. Recovered by reinstalling (before the boot menu and `fix` existed).
   **Cause found:** `CONFIG_SYSFB_SIMPLEFB=y` turned the EFI framebuffer into a `simple-framebuffer` device, which `efifb` doesn't bind to, and neither `FB_SIMPLE` nor `SIMPLEDRM` was enabled, so nothing drew to the screen. Fixed in `surface2.config`. The cmdline now also has `earlycon=efifb ignore_loglevel`.
 
+- 2026-12-03 mainline 7.4 boots with 4 CPUs (ACPI parking protocol) and simpledrm; reboot works.
+- 2026-12-03 **Sound** (kit12 to kit14): three separate bugs. (1) The Tegra114 PLL_A table had no 564.48 MHz entry. (2) pll_p_out1 is left off by the Surface UEFI, so PLL_A had no valid input. (3) In wm8962, `configure_bclk()` switched SYSCLK off behind DAPM, which gave a silent DAC and "DC servo timed out". All fixed in `patches/apply.sh`. The speaker path also needs the SPKOUTL/R Mixer DAC switches on (saved with `alsactl store`).
+- 2026-12-03 **Shutdown** hung at "reboot: Power down" with RCU stalls. arm32 never registered EFI power-off. Fixed (kit15).
+- 2026-12-03 **CPU DVFS** (boot-fast): the DFLL failed with -EINVAL because `nvidia,sample-rate` is missing from tegra114.dtsi. With it added: cpufreq-dt, 17 OPPs, up to 1.9125 GHz. Promoted to default.
+- 2026-12-03 boot-drm (tegra-drm + LTL106HL02 DSI panel): built, awaiting first boot.
+- Bridge lesson: a `device_commit_files` upload of cmd.sh can land late or not at all. Write cmd.sh directly into the shared folder and check its `# id=` line before waiting for output.
+
+## Command bridge (bridge/)
+The tablet runs `surface-bridge.service` (`bridge/agent.sh`). It polls a host over SSH for `cmd.sh`, runs each new `# id=N` once, and uploads `out/N.out`. On the host, `bridge/gate.sh` is the forced command for the tablet's key, so the key can only `get`, `put` and fetch `file`s. Set it up with `bridge/bootstrap.sh user@host`. Commands that reboot must guard themselves with a `/root/.done-N` marker.
+
 ## If it doesn't boot
 Boot the USB installer stick (Volume Down + Power). In the WinPE prompt:
 ```
