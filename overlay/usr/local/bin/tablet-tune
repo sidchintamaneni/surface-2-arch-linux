@@ -130,3 +130,28 @@ M
 chown -R "$U": $H/.config/mpv
 
 say "Done. Restart Firefox, and log out/in once so every setting is picked up."
+
+say "Snappy UI: CPU floor ~1 GHz, PNG icons (no sandboxed SVG loader per icon), no animations, outline window moves"
+F=$(tr ' ' '\n' < /sys/devices/system/cpu/cpufreq/policy0/scaling_available_frequencies 2>/dev/null | awk '$1>=1000000' | sort -n | head -1)
+if [ -n "$F" ]; then
+cat > /etc/systemd/system/cpu-snappy.service <<S
+[Unit]
+Description=Raise CPU frequency floor for a responsive UI
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'for p in /sys/devices/system/cpu/cpufreq/policy*; do echo $F > \$p/scaling_min_freq; done'
+[Install]
+WantedBy=multi-user.target
+S
+systemctl daemon-reload; systemctl enable --now cpu-snappy
+fi
+pacman -S --needed --noconfirm adwaita-icon-theme-legacy >/dev/null
+ue xfconf-query -c xsettings -p /Net/IconThemeName -s AdwaitaLegacy
+ue xfconf-query -c xsettings -p /Gtk/EnableAnimations -n -t bool -s false
+ue xfconf-query -c xfwm4 -p /general/box_move -n -t bool -s true
+ue xfconf-query -c xfwm4 -p /general/box_resize -n -t bool -s true
+ue xfconf-query -c xfwm4 -p /general/show_popup_shadow -n -t bool -s false
+ue gsettings set org.gnome.desktop.interface enable-animations false
+mkdir -p $H/.config/autostart
+for d in xfce4-notes-autostart xfce4-clipman-plugin-autostart; do printf '[Desktop Entry]\nHidden=true\n' > $H/.config/autostart/$d.desktop; done
+chown -R "$U": $H/.config/autostart
