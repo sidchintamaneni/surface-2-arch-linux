@@ -1,7 +1,7 @@
 # Mainline kernel for the Surface 2 (experimental)
 
 Linux **7.4-rc5** + a Surface 2 device tree ported from Open-RT's 5.17 DTB + two local patches.
-Status: **boots to the XFCE login on hardware** (2026-12-03): eMMC, Wi-Fi, Type Cover, touch, sensors, display (simpledrm on the UEFI framebuffer, X `modesetting`). Not yet: sound (PLL_A won't lock), secondary CPUs (`nosmp`), DFLL CPU scaling, panel/backlight control.
+Status: **boots to the XFCE login on hardware** (2026-12-03): eMMC, Wi-Fi, Type Cover, touch, sensors, display (simpledrm on the UEFI framebuffer, X `modesetting`). **All 4 CPUs** via the ACPI parking protocol (`patches/platsmp-surface.c`). Not yet: sound (PLL_A won't lock), reboot (halts), DFLL CPU scaling, panel/backlight control.
 
 ## What's in here
 | File | What |
@@ -67,3 +67,4 @@ exit
 - 2026-12-03 **Root cause #4, PMC core domain:** everything (mmc, usb, sound, wifi pwrseq) waited on `/pmc@7000e400/core-domain`, which needs `core-supply`. Added `vdd_core` = Palmas SMPS457 (read back as 1.10 V), min 1.10 V so core DVFS can raise it but never lower it below the firmware's level.
 - 2026-12-03 ✅ **7.4.0-rc5 boots to userspace.** Remaining: `clk_pll_wait_for_lock: Timed out waiting for pll pll_a lock` (no sound card), `WARNING clk.c:296 tegra_init_from_table`, no reboot (the PMC restart doesn't fire, so hangs need the power button), `nosmp`.
 - 2026-12-03 Desktop: with only `efifb` (`/dev/fb0`) logind doesn't mark seat0 graphical and LightDM never starts X. Switched to `SYSFB_SIMPLEFB` + `DRM_SIMPLEDRM` (a real DRM device on the firmware framebuffer). ✅ LightDM + Xorg (`modesetting`, 1920x1080) on mainline. `rootdelay=15` back to `rootwait`.
+- 2026-12-03 ✅ **4 CPUs.** Open-RT's Surface `smp_ops` (at `0xc0c005c8` in their image) implement the ACPI *parking protocol* with hard-coded mailboxes at `0x82001000 + n*4K`: check `cpu_id == ~0`, write `entry_point = __pa(secondary_startup)`, write `cpu_id`, then send a wakeup IPI. Re-implemented as `arch/arm/mach-tegra/platsmp-surface.c`, hooked via the machine's `.smp_init`. `nosmp` removed. Log: `smp: Brought up 1 node, 4 CPUs`.

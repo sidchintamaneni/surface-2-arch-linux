@@ -63,4 +63,17 @@ if 'surface: keep firmware display clocks' not in s:
     open(p, 'w').write(s)
 PY
 echo "display clock patch applied"
+# Secondary CPUs on Surface RT/2: ACPI parking protocol (no secure registers needed).
+cp "$P/platsmp-surface.c" "$K/arch/arm/mach-tegra/"
+grep -q platsmp-surface "$K/arch/arm/mach-tegra/Makefile" || echo 'obj-$(CONFIG_SMP)			+= platsmp-surface.o' >> "$K/arch/arm/mach-tegra/Makefile"
+python3 - "$K/arch/arm/mach-tegra/tegra.c" <<'PY'
+import sys
+p = sys.argv[1]; s = open(p).read()
+if 'tegra_surface_smp_init' not in s:
+    s = s.replace('DT_MACHINE_START(TEGRA_DT,', 'bool tegra_surface_smp_init(void);\n\nDT_MACHINE_START(TEGRA_DT,', 1)
+    s = s.replace('\t.smp\t\t= smp_ops(tegra_smp_ops),', '\t.smp\t\t= smp_ops(tegra_smp_ops),\n\t.smp_init\t= smp_init_ops(tegra_surface_smp_init),', 1)
+    assert 'smp_init_ops(tegra_surface_smp_init)' in s, 'tegra.c: machine desc not patched'
+    open(p, 'w').write(s)
+PY
+echo "surface SMP (parking protocol) applied"
 echo "patches applied"
