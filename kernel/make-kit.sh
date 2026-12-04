@@ -36,9 +36,9 @@ tar -C "$OUT/stage" -cf "$OUT/modules.tar" usr; rm -rf "$OUT/stage"
 # because tegra-drm would also bind (and kick out simpledrm) with the base DT's DC nodes.
 make -j$J nvidia/tegra114-microsoft-surface-2-drm.dtb
 cp arch/arm/boot/dts/nvidia/tegra114-microsoft-surface-2-drm.dtb "$OUT/s2-mainline-drm.dtb"
-./scripts/config --enable DRM_TEGRA --enable DRM_PANEL_SAMSUNG_LTL106HL02 --set-str CMDLINE "dtb=s2-mainline-drm.dtb $BASE"
+./scripts/config --enable STAGING --enable DRM_TEGRA --enable DRM_TEGRA_STAGING --enable DRM_PANEL_SAMSUNG_LTL106HL02 --set-str CMDLINE "dtb=s2-mainline-drm.dtb $BASE"
 make olddefconfig >/dev/null; make -j$J zImage; cp arch/arm/boot/zImage "$OUT/boot-drm.efi"
-./scripts/config --disable DRM_TEGRA --disable DRM_PANEL_SAMSUNG_LTL106HL02 --set-str CMDLINE "dtb=s2-mainline.dtb $BASE"
+./scripts/config --disable DRM_TEGRA --disable DRM_TEGRA_STAGING --disable DRM_PANEL_SAMSUNG_LTL106HL02 --set-str CMDLINE "dtb=s2-mainline.dtb $BASE"
 make olddefconfig >/dev/null
 cp "$HERE/kswitch" "$OUT/"
 cp .config "$OUT/config"
