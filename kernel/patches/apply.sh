@@ -76,4 +76,30 @@ if 'tegra_surface_smp_init' not in s:
     open(p, 'w').write(s)
 PY
 echo "surface SMP (parking protocol) applied"
+# Tegra114 init_table sets PLL_A to 564.48 MHz (like Tegra30), but the Tegra114 PLL_A
+# frequency table has no entry for it: clk_set_rate fails (WARN in tegra_init_from_table),
+# PLL_A never locks and the sound card can't probe. Add the Tegra30 entries (same PLL).
+python3 - "$K/drivers/clk/tegra/clk-tegra114.c" <<'PY'
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = "static struct tegra_clk_pll_freq_table pll_a_freq_table[] = {\n"
+if '564480000, 294' not in s:
+    assert old in s, 'clk-tegra114.c: pll_a_freq_table not found'
+    s = s.replace(old, old + "\t{  9600000, 564480000, 294,  5, 1, 4 },\n\t{  9600000, 552960000, 288,  5, 1, 4 },\n", 1)
+    open(p, 'w').write(s)
+PY
+echo "PLL_A 564.48/552.96 MHz entries applied"
+# PLL_A's input is pll_p_out1. Tegra bootloaders leave it at 9.6 MHz and running; the
+# Surface UEFI does not (it's off or at another rate), so PLL_A can't match a table entry
+# and never locks. Program and enable pll_p_out1 = 9.6 MHz before PLL_A in the init table.
+python3 - "$K/drivers/clk/tegra/clk-tegra114.c" <<'PY2'
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = "\t{ TEGRA114_CLK_PLL_A, TEGRA114_CLK_CLK_MAX, 564480000, 0 },\n"
+if 'TEGRA114_CLK_PLL_P_OUT1, TEGRA114_CLK_CLK_MAX, 9600000' not in s:
+    assert old in s, 'clk-tegra114.c: PLL_A init entry not found'
+    s = s.replace(old, "\t{ TEGRA114_CLK_PLL_P_OUT1, TEGRA114_CLK_CLK_MAX, 9600000, 1 },\n" + old, 1)
+    open(p, 'w').write(s)
+PY2
+echo "pll_p_out1 9.6 MHz init applied"
 echo "patches applied"
