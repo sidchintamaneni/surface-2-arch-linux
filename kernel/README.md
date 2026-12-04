@@ -41,7 +41,8 @@ The first mainline test showed a black screen, and recovering meant a full reins
 3. Only when a kernel works: `kswitch promote safe|fast`. Back to Open-RT's kernel: `kswitch default-old`.
 
 ## Test log
-- 2026-12-03 `boot-safe.efi`: **black screen** after the Surface logo, no Wi-Fi. Cause unknown; not boot-logged (no `boot-report` on that install). Recovered by reinstalling. Next try will capture logs.
+- 2026-12-03 `boot-safe.efi`: **black screen** after the Surface logo, no Wi-Fi. Recovered by reinstalling (before the boot menu and `fix` existed).
+  **Cause found:** `CONFIG_SYSFB_SIMPLEFB=y` turned the EFI framebuffer into a `simple-framebuffer` device, which `efifb` doesn't bind to, and neither `FB_SIMPLE` nor `SIMPLEDRM` was enabled, so nothing drew to the screen. Fixed in `surface2.config`. The cmdline now also has `earlycon=efifb ignore_loglevel`.
 
 ## If it doesn't boot
 Boot the USB installer stick (Volume Down + Power). In the WinPE prompt:
