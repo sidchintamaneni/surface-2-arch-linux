@@ -40,7 +40,7 @@ PY
 need() { for t in "$@"; do command -v "$t" >/dev/null || { echo "missing tool: $t"; MISSING=1; }; done; }
 
 MISSING=0
-need xz unzip curl sfdisk debugfs e2fsck mformat mcopy mdir ntfscat ntfsls readelf python3 dd truncate sha256sum
+need xz unzip curl sfdisk debugfs e2fsck mformat mcopy mdir ntfscat ntfsls readelf python3 dd truncate sha256sum hivexsh
 if [ "$MISSING" = 1 ]; then
   echo "Install with (Debian/Ubuntu):  sudo apt install xz-utils unzip curl fdisk e2fsprogs mtools ntfs-3g binutils python3"
   exit 1
@@ -129,6 +129,10 @@ for t in i2cdetect i2cdump i2cget; do printf '#!/bin/sh\nLD_LIBRARY_PATH=/opt/wp
 
 # Our own config files / scripts
 cp -a "$HERE/overlay/." "$P/"
+# kswitch + boot menu files (safe kernel testing with a one-boot TEST entry)
+mkdir -p "$P/usr/local/share/kswitch"
+install -m755 "$HERE/kernel/kswitch" "$P/usr/local/bin/kswitch"
+"$HERE/kernel/make-bootmenu.sh" "$BOOT/test.efi" "$BOOT/efi/microsoft/boot/bcd" "$P/usr/local/share/kswitch" >/dev/null
 chmod 755 "$P/usr/local/bin/"*
 find "$P/etc" -type f -exec chmod 644 {} +
 
@@ -162,6 +166,12 @@ truncate -s 0 "$WORK/esp.img"; truncate -s 256M "$WORK/esp.img"
 mformat -i "$WORK/esp.img" -F -v SYSTEM -H 2048 ::
 (cd "$BOOT" && mcopy -s -i "$WORK/esp.img" efi boot.efi test.efi tegra114-microsoft-surface-2.dtb ::/)
 mcopy -i "$WORK/esp.img" "$BOOT/efi/boot/bootarm.efi" ::/efi/microsoft/boot/bootmgfw.efi
+# boot menu from day one: default "Arch Linux" + a one-boot "TEST kernel" entry (see kernel/kswitch)
+mcopy -i "$WORK/esp.img" "$BOOT/boot.efi" ::/boot-5.17.efi
+mcopy -i "$WORK/esp.img" "$BOOT/efi/microsoft/boot/bcd" ::/efi/microsoft/boot/bcd.orig
+mcopy -o -i "$WORK/esp.img" "$P/usr/local/share/kswitch/bcd.menu" ::/efi/microsoft/boot/bcd
+mcopy -i "$WORK/esp.img" "$P/usr/local/share/kswitch/test-try.efi" ::/test-try.efi
+for f in bcd.LOG bcd.LOG1 bcd.LOG2; do mdel -i "$WORK/esp.img" ::/efi/microsoft/boot/$f 2>/dev/null || true; done
 printf 'dtb=tegra114-microsoft-surface-2.dtb root=/dev/mmcblk0p2 rootwait rw console=tty1 cpuidle.off=1\n' > "$WORK/cmdline.txt"
 mcopy -i "$WORK/esp.img" "$WORK/cmdline.txt" ::/cmdline.txt
 
@@ -181,12 +191,15 @@ rm -rf "$WORK/pe"; mkdir -p "$WORK/pe"
 mcopy -s -n -i "$WORK/winpe_p1.img" ::/* "$WORK/pe/"
 rm "$WORK/winpe_p1.img"
 sed 's/$/\r/' "$HERE/winpe/go.bat" > "$WORK/pe/CustomPE/go.bat"
+sed 's/$/\r/' "$HERE/winpe/fix.bat" > "$WORK/pe/CustomPE/fix.bat"
 python3 - "$WORK/pe/CustomPE/CustomPE.cmd" <<'EOF'
 import sys
 p = sys.argv[1]; s = open(p, 'rb').read().decode('latin1')
-if 'type:  go' not in s:
+if 'type:  fix' not in s:
     s = s.replace('REM ====== Do Stuff Here ======',
-                  'REM ====== Do Stuff Here ======\r\necho  To install Arch Linux on this Surface 2, type:  go   and press Enter.\r\necho.', 1)
+                  'REM ====== Do Stuff Here ======\r\n'
+                  'echo  Tablet won\'t boot after a kernel test? Type:  fix   (keeps all your files)\r\n'
+                  'echo  Fresh install of Arch Linux (ERASES everything)? Type:  go\r\necho.', 1)
 open(p, 'wb').write(s.encode('latin1'))
 EOF
 FATSZ_MB=$(( ($(stat -c %s "$OUT/arch-emmc.img") + $(du -sb "$WORK/pe" | cut -f1)) / 1048576 + 300 ))

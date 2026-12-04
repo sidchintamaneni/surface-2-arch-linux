@@ -1,54 +1,74 @@
 #!/bin/bash
-# kswitch: install and switch Surface 2 kernels. Run as root on the tablet.
+# kswitch: test Surface 2 kernels without ever risking the working one. Run as root.
 #
-#   kswitch install <kit-dir>   copy a mainline kit (boot-*.efi, *.dtb, modules) onto the tablet
-#   kswitch safe                next boot: mainline kernel, CPU at its fixed boot clock
-#   kswitch fast                next boot: mainline kernel with DFLL CPU frequency scaling
-#   kswitch old                 next boot: Open-RT 5.17 (the kernel that shipped with the installer)
-#   kswitch status              show which kernel boots next
+#   kswitch setup               one time: add the "TEST kernel" boot entry (run once after install)
+#   kswitch install <kit-dir>   copy a kit (boot-safe.efi, boot-fast.efi, DTBs, modules) onto the tablet
+#   kswitch try <safe|fast|FILE>  boot this kernel on the NEXT boot only, then reboot
+#   kswitch promote <safe|fast> make a tested kernel the default (asks first)
+#   kswitch default-old         make Open-RT 5.17 the default again
+#   kswitch status
 #
-# The firmware always starts \boot.efi on the EFI partition, so "switching" means
-# copying the chosen kernel over boot.efi. The original is kept as boot-5.17.efi.
+# How it works: Microsoft's boot manager starts the default entry ("Arch Linux":
+# \test.efi -> \boot.efi) unless a one-time "bootsequence" is set. `try` sets that
+# one-time entry ("TEST kernel": \test-try.efi -> \btry.efi). The boot manager
+# clears it as it boots, so if the test kernel hangs, just hold power and turn the
+# tablet on again: it comes back on the default kernel by itself.
 #
-# If a mainline kernel doesn't boot, recover from the USB installer stick:
-#   boot it (Volume Down + Power), then in the WinPE command prompt type:
-#     diskpart            then: sel dis 0 / sel par 1 / assign letter=S / exit
-#     copy /y S:\boot-5.17.efi S:\boot.efi
-#     exit                (unplug the stick first; WinPE restarts the tablet)
+# Last-resort recovery (no Linux needed): boot the USB installer stick and type: fix
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "run as root"; exit 1; }
-ESP=/boot/efi
-mkdir -p $ESP
-mountpoint -q $ESP || mount /dev/mmcblk0p1 $ESP
+ESP=/boot/efi; BCD=$ESP/efi/microsoft/boot/bcd; SHARE=/usr/local/share/kswitch
+mkdir -p $ESP; mountpoint -q $ESP || mount /dev/mmcblk0p1 $ESP
 
-[ -f $ESP/boot-5.17.efi ] || cp $ESP/boot.efi $ESP/boot-5.17.efi
-
-pick() {
-	[ -f "$ESP/$1" ] || { echo "$1 is not installed; run: kswitch install <kit-dir>"; exit 1; }
-	cp "$ESP/$1" $ESP/boot.efi.new && sync && mv $ESP/boot.efi.new $ESP/boot.efi && sync
-	echo "next boot: $1"
-}
+h() { sha256sum "$1" 2>/dev/null | cut -c1-16; }
+put() { cp "$1" "$2.new" && sync && mv "$2.new" "$2" && sync; }
+name() { case "$1" in safe) echo $ESP/boot-safe.efi ;; fast) echo $ESP/boot-fast.efi ;; old) echo $ESP/boot-5.17.efi ;; *) echo "$1" ;; esac; }
 
 case "${1:-status}" in
+setup)
+	[ -f $ESP/boot-5.17.efi ] || cp $ESP/boot.efi $ESP/boot-5.17.efi
+	[ -f $BCD.orig ] || cp $BCD $BCD.orig
+	install -m644 $SHARE/test-try.efi $ESP/test-try.efi
+	put $SHARE/bcd.menu $BCD
+	rm -f $ESP/efi/microsoft/boot/bcd.LOG* $ESP/efi/microsoft/boot/*.regtrans-ms $ESP/efi/microsoft/boot/*.blf
+	echo "boot menu installed: default = Arch Linux (\\boot.efi), plus a one-boot TEST entry"
+	;;
 install)
 	K=${2:?kit directory}
 	for f in boot-safe.efi boot-fast.efi s2-mainline.dtb s2-mainline-dfll.dtb; do
-		install -m644 "$K/$f" $ESP/$f
+		[ -f "$K/$f" ] && install -m644 "$K/$f" $ESP/$f
 	done
-	tar -C / -xf "$K/modules.tar"
-	V=$(tar -tf "$K/modules.tar" | sed -n 's#^usr/lib/modules/\([^/]*\)/$#\1#p' | head -1)
-	[ -n "$V" ] && depmod "$V"
-	sync; echo "installed kernel $V (not active yet: run 'kswitch safe')"
+	if [ -f "$K/modules.tar" ]; then
+		tar -C / -xf "$K/modules.tar"
+		V=$(tar -tf "$K/modules.tar" | sed -n 's#^usr/lib/modules/\([^/]*\)/$#\1#p' | head -1)
+		[ -n "$V" ] && depmod "$V"
+	fi
+	sync; echo "installed (nothing boots it until: kswitch try safe)"
 	;;
-safe) pick boot-safe.efi ;;
-fast) pick boot-fast.efi ;;
-old)  pick boot-5.17.efi ;;
+try)
+	F=$(name "${2:?safe, fast or a .efi file}"); [ -f "$F" ] || { echo "no such kernel: $F"; exit 1; }
+	[ -f $ESP/test-try.efi ] || { echo "run 'kswitch setup' first"; exit 1; }
+	put "$F" $ESP/btry.efi
+	put $SHARE/bcd.try $BCD
+	echo "next boot only: $(basename "$F"). If it fails, hold power, turn on again -> default kernel."
+	;;
+promote|default-old)
+	[ "$1" = default-old ] && F=$ESP/boot-5.17.efi || F=$(name "${2:?safe or fast}")
+	[ -f "$F" ] || { echo "no such kernel: $F"; exit 1; }
+	if [ "$1" = promote ]; then
+		read -r -p "Make $(basename "$F") the DEFAULT kernel? Only do this after it booted fine with 'try'. [y/N] " a
+		[ "$a" = y ] || exit 1
+	fi
+	put "$F" $ESP/boot.efi; echo "default kernel: $(basename "$F")"
+	;;
 status)
-	cur=$(sha256sum $ESP/boot.efi | cut -c1-16)
 	for f in boot-5.17.efi boot-safe.efi boot-fast.efi; do
-		[ -f $ESP/$f ] && [ "$(sha256sum $ESP/$f | cut -c1-16)" = "$cur" ] && echo "next boot: $f"
+		[ "$(h $ESP/$f)" = "$(h $ESP/boot.efi)" ] && echo "default kernel: $f" || true
+		[ -f $ESP/btry.efi ] && [ "$(h $ESP/$f)" = "$(h $ESP/btry.efi)" ] && echo "test entry:     $f" || true
 	done
-	echo "running now: $(uname -r)"
+	[ "$(h $BCD)" = "$(h $SHARE/bcd.try)" ] && echo "one-time test boot is ARMED for the next boot" || true
+	[ -f $ESP/test-try.efi ] || echo "boot menu not set up (kswitch setup)"
+	echo "running now:    $(uname -r)"
 	;;
-*) sed -n '2,10p' "$0"; exit 1 ;;
+*) sed -n '2,12p' "$0"; exit 1 ;;
 esac

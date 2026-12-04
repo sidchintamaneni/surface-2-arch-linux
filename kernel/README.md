@@ -23,12 +23,25 @@ Status: **builds; not yet booted on hardware.**
 - **Display:** UEFI framebuffer (`efifb`), no Tegra DRM. `samsung,106hl02` has no mainline panel driver. Same speed as before for X (no GPU accel either way).
 - **USB:** Open-RT described the port as a *device* (UDC, `dr_mode = "otg"`). Here it's an EHCI **host** with `usb2_vbus` (GPIO K1) on, which might fix USB.
 
+## Testing kernels safely (boot menu + one-time boot)
+The first mainline test showed a black screen, and recovering meant a full reinstall. Never again:
+- `kswitch setup` (already done on new installs) adds a second boot-manager entry, **TEST kernel**,
+  which loads `\btry.efi` via a patched copy of Open-RT's `test.efi` (`make-bootmenu.sh`).
+- `kswitch try safe` sets the boot manager's one-time **bootsequence** to the TEST entry. The boot
+  manager clears it as it boots, so a hanging test kernel only costs a forced power-off: the next
+  boot is the default (working) kernel again. No USB stick, no keyboard.
+- Last resort, if even the boot menu breaks: boot the USB stick and type `fix` (restores
+  `boot-5.17.efi` and the original BCD, keeps all files). `go` now asks for `ERASE` first.
+
 ## Test plan
-1. `kswitch install <kit>` → `kswitch safe` → reboot. Expect penguins on the framebuffer, then login.
+1. `kswitch install <kit>` → `kswitch try safe` → reboot. Expect penguins on the framebuffer, then login.
    Check: touch, Wi-Fi (`wifi-connect`), Type Cover (attach/detach), sound, `lsusb` with a stick plugged in.
-2. If good: `kswitch fast` → reboot. Check `cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq`
+2. If good: `kswitch try fast` → reboot. Check `cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq`
    and `scaling_available_frequencies`; run something heavy and watch for crashes.
-3. Back to the old kernel any time: `kswitch old`.
+3. Only when a kernel works: `kswitch promote safe|fast`. Back to Open-RT's kernel: `kswitch default-old`.
+
+## Test log
+- 2026-12-03 `boot-safe.efi`: **black screen** after the Surface logo, no Wi-Fi. Cause unknown; not boot-logged (no `boot-report` on that install). Recovered by reinstalling. Next try will capture logs.
 
 ## If it doesn't boot
 Boot the USB installer stick (Volume Down + Power). In the WinPE prompt:
