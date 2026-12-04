@@ -56,3 +56,7 @@ copy /y S:\boot-5.17.efi S:\boot.efi
 exit
 ```
 (unplug the stick before `exit`; WinPE restarts the tablet into the old kernel)
+- 2026-12-03 boot menu: the patched `test-try.efi` was refused by bootmgr with **0xc0000221**. `test.efi` is test-signed, and editing it breaks the signature (fixing the PE checksum alone wasn't enough). Fixed by dropping the signature plus `nointegritychecks` (`16000048`) on the TEST entry only. **Verified:** the TEST entry boots, and the one-time bootsequence is cleared even when the test kernel hangs (the next boot is the default kernel). Booting the 5.17 kernel through the TEST entry works.
+- 2026-12-03 kit2–kit4 (`efifb` fix, `panic=15`, `rootdelay=15`, `regulator_ignore_unused`): still black, **no automatic panic reboot**, so it hangs before mounting root. No ramoops output survived (cold power-off).
+- 2026-12-03 found: the EFI stub **ignores `dtb=` unless it can confirm Secure Boot is off** (`drivers/firmware/efi/libstub/fdt.c`). With Yahallo that state may read as unknown, and then the kernel gets an empty DT. Patched in `patches/apply.sh` (kit5). kit5 is **still black**, so either that wasn't it or there's a second problem. Next: reboot-markers (stub / early_initcall / late_initcall) to find how far it gets.
+- 2026-12-03 **don't** read RAM at `0xf8000000` from the 5.17 kernel via `/dev/mem` (a ramoops reader service): it **blanked the 5.17 display** (backlight on, no picture) until disabled. Pick a ramoops region from the EFI memory map that 5.17 doesn't use, and only read it with pstore, not `/dev/mem`.

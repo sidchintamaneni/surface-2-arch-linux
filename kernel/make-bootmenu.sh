@@ -2,7 +2,8 @@
 # Build the Surface 2 boot-menu files from Open-RT's test.efi and BCD:
 #   make-bootmenu.sh <test.efi> <bcd> <outdir>
 # Outputs:
-#   test-try.efi  copy of test.efi that loads \btry.efi instead of \boot.efi
+#   test-try.efi  copy of test.efi that loads \btry.efi instead of \boot.efi (signature dropped, PE checksum fixed)
+#                 the TEST entry has nointegritychecks (16000048) because the copy is unsigned
 #   bcd.menu      BCD with two entries: "Arch Linux" (default, \test.efi) and a TEST entry (\test-try.efi), 5 s timeout
 #   bcd.try       same + a one-time bootsequence pointing at the TEST entry (cleared by bootmgr when it boots)
 # Needs: hivexsh (libhivex-bin), python3.
@@ -14,6 +15,15 @@ d = open(sys.argv[1], 'rb').read()
 a, b = '\\boot.efi'.encode('utf-16-le'), '\\btry.efi'.encode('utf-16-le')
 assert d.count(a) >= 1, 'test.efi does not reference \\boot.efi'
 d = bytearray(d.replace(a, b))
+# test.efi is test-signed; the edit breaks that signature, so drop it (the TEST entry gets
+# nointegritychecks instead). Security directory = data directory #4 (file offset + size).
+pe = int.from_bytes(d[0x3c:0x40], 'little')
+magic = int.from_bytes(d[pe+24:pe+26], 'little')
+dd = pe + 24 + (96 if magic == 0x10b else 112) + 4 * 8
+soff = int.from_bytes(d[dd:dd+4], 'little')
+if soff:
+    del d[soff:]
+    d[dd:dd+8] = bytes(8)
 n = len(d)
 # Fix the PE checksum: Microsoft's boot manager refuses a mismatch (status 0xc0000221)
 off = int.from_bytes(d[0x3c:0x40], 'little') + 4 + 20 + 64
@@ -39,7 +49,7 @@ echo "cd \\Objects"; echo "add $G"; echo "cd $G"
 echo "add Description"; echo "cd Description"; echo "setval 1"; echo "Type"; echo "dword:0x1020000a"; echo "cd .."
 echo "add Elements"; echo "cd Elements"
 for kv in "11000001|hex:3:$DEV" "12000002|hex:1:$(u16 '\test-try.efi')" "12000004|hex:1:$(u16 'Arch Linux - TEST kernel (one boot only)')" \
-          "12000005|hex:1:$(u16 en-US)" "14000006|hex:7:$(multi '{7ea2e1ac-2e61-4728-aaa3-896d9d0a9f0e}')" "16000049|hex:3:01" "16000060|hex:3:01"; do
+          "12000005|hex:1:$(u16 en-US)" "14000006|hex:7:$(multi '{7ea2e1ac-2e61-4728-aaa3-896d9d0a9f0e}')" "16000048|hex:3:01" "16000049|hex:3:01" "16000060|hex:3:01"; do
 	echo "add ${kv%%|*}"; echo "cd ${kv%%|*}"; echo "setval 1"; echo "Element"; echo "${kv#*|}"; echo "cd .."
 done
 echo "cd \\Objects\\$GOOD\\Elements\\12000004"; echo "setval 1"; echo "Element"; echo "hex:1:$(u16 'Arch Linux')"

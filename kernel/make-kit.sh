@@ -6,7 +6,7 @@ K=$(cd "${1:?linux source dir}" && pwd); OUT=$(mkdir -p "${2:-kit}" && cd "${2:-
 HERE=$(cd "$(dirname "$0")" && pwd)
 export ARCH=arm CROSS_COMPILE=${CROSS_COMPILE:-arm-linux-gnueabihf-}
 J=$(( $(nproc) + 1 ))
-BASE="earlycon=efifb ignore_loglevel root=/dev/mmcblk0p2 rootwait rw console=tty1 cpuidle.off=1 clk_ignore_unused pd_ignore_unused"
+BASE="efi=debug ignore_loglevel panic=15 panic_on_oops=1 softlockup_panic=1 hung_task_panic=1 root=/dev/mmcblk0p2 rootdelay=15 rw console=tty1 cpuidle.off=1 clk_ignore_unused pd_ignore_unused regulator_ignore_unused"
 
 "$HERE/patches/apply.sh" "$K"
 cp "$HERE"/dts/tegra114-microsoft-surface-2*.dts "$K/arch/arm/boot/dts/nvidia/"

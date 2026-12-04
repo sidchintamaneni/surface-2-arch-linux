@@ -33,6 +33,27 @@
 		rtc1 = "/rtc@7000e000";
 	};
 
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		/*
+		 * Kernel log kept in RAM across a warm reboot (pstore/ramoops).
+		 * Used while bringing up mainline: after a crash + panic reboot,
+		 * the previous kernel's console is readable from this region.
+		 */
+		ramoops@f8000000 {
+			compatible = "ramoops";
+			reg = <0xf8000000 0x100000>;
+			record-size = <0x10000>;
+			console-size = <0x80000>;
+			ftrace-size = <0>;
+			pmsg-size = <0x10000>;
+			no-map;
+		};
+	};
+
 	chosen {
 		#address-cells = <1>;
 		#size-cells = <1>;
