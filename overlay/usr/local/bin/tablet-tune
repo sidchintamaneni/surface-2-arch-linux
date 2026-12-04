@@ -22,6 +22,21 @@ say "Speakers: unmute and save mixer state"
 amixer -q -c0 sset Speakers on; amixer -q -c0 sset Headphones on
 amixer -q -c0 sset Speaker 85% unmute; amixer -q -c0 sset Headphone 70% unmute; amixer -q -c0 sset Digital 90%
 alsactl store
+
+say "Firefox: uBlock Origin, 2 content processes, no smooth scrolling (CPU-only rendering)"
+mkdir -p /usr/lib/firefox/distribution
+cat > /usr/lib/firefox/distribution/policies.json <<'J'
+{ "policies": {
+  "ExtensionSettings": { "uBlock0@raymondhill.net": { "installation_mode": "normal_installed",
+      "install_url": "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi" } },
+  "Preferences": {
+    "dom.ipc.processCount": { "Value": 2, "Status": "default" },
+    "general.smoothScroll": { "Value": false, "Status": "default" },
+    "browser.tabs.unloadOnLowMemory": { "Value": true, "Status": "default" },
+    "browser.sessionstore.interval": { "Value": 60000, "Status": "default" },
+    "toolkit.cosmeticAnimations.enabled": { "Value": false, "Status": "default" }
+  } } }
+J
 ue systemctl --user enable --now pipewire pipewire-pulse wireplumber
 
 say "XFCE: dark theme, compositor off (no GPU acceleration on this kernel), power button asks"
