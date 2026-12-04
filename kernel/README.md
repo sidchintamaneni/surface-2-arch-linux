@@ -48,7 +48,7 @@ The first mainline test showed a black screen, and recovering meant a full reins
 - 2026-12-03 **Sound** (kit12 to kit14): three separate bugs. (1) The Tegra114 PLL_A table had no 564.48 MHz entry. (2) pll_p_out1 is left off by the Surface UEFI, so PLL_A had no valid input. (3) In wm8962, `configure_bclk()` switched SYSCLK off behind DAPM, which gave a silent DAC and "DC servo timed out". All fixed in `patches/apply.sh`. The speaker path also needs the SPKOUTL/R Mixer DAC switches on (saved with `alsactl store`).
 - 2026-12-03 **Shutdown** hung at "reboot: Power down" with RCU stalls. arm32 never registered EFI power-off. Fixed (kit15).
 - 2026-12-03 **CPU DVFS** (boot-fast): the DFLL failed with -EINVAL because `nvidia,sample-rate` is missing from tegra114.dtsi. With it added: cpufreq-dt, 17 OPPs, up to 1.9125 GHz. Promoted to default.
-- 2026-12-03 boot-drm (tegra-drm + LTL106HL02 DSI panel): built, awaiting first boot.
+- 2026-12-03 boot-drm (tegra-drm + LTL106HL02 DSI panel): **the panel lights up at boot** (1920x1080, X on modesetting). But every later modeset (xrandr rotate, output off/on, and so DPMS too) leaves it black with the backlight on, and logs `tegra-dsi: MIPI calibration failed: -110`; the boot enable logs it too but works. Re-enable path still to debug (MIPI cal pads/clock, panel reset/power sequencing). Default reverted to boot-fast (simpledrm).
 - Bridge lesson: a `device_commit_files` upload of cmd.sh can land late or not at all. Write cmd.sh directly into the shared folder and check its `# id=` line before waiting for output.
 
 ## Command bridge (bridge/)
