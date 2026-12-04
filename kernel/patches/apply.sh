@@ -132,4 +132,20 @@ bool efi_poweroff_required(void)
 }
 C
 echo "efi poweroff applied"
+# Surface 2 / LTL106HL02: after any modeset following boot (xrandr rotate, DPMS) the panel stays
+# black although DSI/DC registers are identical to the working state -> the panel does not come
+# back from display-off/sleep-in (+ reset). Keep the panel running across modesets: only the first
+# prepare initialises it, unprepare leaves it on (backlight still turns off). Experimental.
+python3 - "$K/drivers/gpu/drm/panel/panel-samsung-ltl106hl02.c" <<'PY4'
+import sys
+p=sys.argv[1]; s=open(p).read()
+if "s2_keep_on" in s: sys.exit(0)
+a="static int samsung_ltl106hl02_prepare(struct drm_panel *panel)\n{\n"
+b="static int samsung_ltl106hl02_unprepare(struct drm_panel *panel)\n{\n"
+assert s.count(a)==1 and s.count(b)==1, "ltl106hl02 pattern"
+s=s.replace(a, "static bool s2_keep_on_done;\n\n"+a+"\tif (s2_keep_on_done)\n\t\treturn 0;\n\ts2_keep_on_done = true;\n",1)
+s=s.replace(b, b+"\tif (s2_keep_on_done)\n\t\treturn 0;\n",1)
+open(p,'w').write(s)
+PY4
+echo "ltl106hl02 keep-on applied"
 echo "patches applied"
