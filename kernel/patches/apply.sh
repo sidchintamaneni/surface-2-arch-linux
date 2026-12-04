@@ -120,4 +120,16 @@ assert "bool sysclk_was_on" in s, "decl"
 open(p,'w').write(s)
 PY3
 echo "wm8962 sysclk fix applied"
+# Power-off: arm32 never registers the EFI power-off handler (efi_poweroff_required() is
+# __weak false), and the Palmas PMIC power-off doesn't work under the Surface's TrustZone ->
+# "reboot: Power down" then hang with RCU stalls. Reboot already uses EFI ResetSystem, so use
+# EfiResetShutdown for power-off too.
+grep -q efi_poweroff_required "$K/arch/arm/kernel/efi.c" || cat >> "$K/arch/arm/kernel/efi.c" <<'C'
+
+bool efi_poweroff_required(void)
+{
+	return efi_enabled(EFI_RUNTIME_SERVICES);
+}
+C
+echo "efi poweroff applied"
 echo "patches applied"
