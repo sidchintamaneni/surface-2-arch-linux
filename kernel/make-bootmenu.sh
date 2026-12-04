@@ -13,7 +13,19 @@ import sys
 d = open(sys.argv[1], 'rb').read()
 a, b = '\\boot.efi'.encode('utf-16-le'), '\\btry.efi'.encode('utf-16-le')
 assert d.count(a) >= 1, 'test.efi does not reference \\boot.efi'
-open(sys.argv[2], 'wb').write(d.replace(a, b))
+d = bytearray(d.replace(a, b))
+n = len(d)
+# Fix the PE checksum: Microsoft's boot manager refuses a mismatch (status 0xc0000221)
+off = int.from_bytes(d[0x3c:0x40], 'little') + 4 + 20 + 64
+d[off:off+4] = bytes(4)
+buf = d + (b'\0' if n % 2 else b'')
+c = 0
+for i in range(0, len(buf), 2):
+    c += buf[i] | (buf[i+1] << 8)
+    c = (c & 0xffff) + (c >> 16)
+c = ((c & 0xffff) + (c >> 16)) & 0xffff
+d[off:off+4] = (c + n).to_bytes(4, 'little')
+open(sys.argv[2], 'wb').write(bytes(d))
 PY
 G='{c0ffee02-5ade-4a2b-9e57-5ec0d2a7b0e1}'; GOOD='{7619dcc9-fafe-11d9-b411-000476eba25f}'; BM='{9dea862c-5cdd-4e70-acc1-f32b344d4795}'
 u16()   { python3 -c "import sys;print(','.join('%02x'%x for x in (sys.argv[1]+'\0').encode('utf-16-le')))" "$1"; }
