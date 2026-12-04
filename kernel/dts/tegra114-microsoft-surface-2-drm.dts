@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Microsoft Surface 2 with the real display driver: tegra-drm on DC0 -> DSI-A
+ * (4 lanes) -> Samsung LTL106HL02 1920x1080 panel, plus the PWM backlight.
+ * Replaces simpledrm (tegra-drm kicks the firmware framebuffer out on probe).
+ * Wiring from Open-RT's 5.17 device tree. Builds on the DFLL tree.
+ */
+#include "tegra114-microsoft-surface-2-dfll.dts"
+
+&avdd_dsi_csi {
+	regulator-name = "avdd-dsi-csi";
+};
+
+&dsia {
+	status = "okay";
+	avdd-dsi-csi-supply = <&avdd_dsi_csi>;
+
+	panel@0 {
+		compatible = "samsung,ltl106hl02-001";
+		reg = <0>;
+		reset-gpios = <&gpio TEGRA_GPIO(K, 6) GPIO_ACTIVE_HIGH>;
+		power-supply = <&fet4>;
+		backlight = <&backlight>;
+	};
+};
+
+&pwm {
+	status = "okay";
+};
+
+&backlight {
+	status = "okay";
+};

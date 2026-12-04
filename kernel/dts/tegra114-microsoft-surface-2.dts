@@ -219,7 +219,7 @@
 						regulator-boot-on;
 					};
 
-					ldo3 {
+					avdd_dsi_csi: ldo3 {
 					};
 
 					vddio_sdmmc3: ldo9 {

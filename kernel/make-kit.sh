@@ -11,7 +11,7 @@ BASE="quiet loglevel=4 panic=15 root=/dev/mmcblk0p2 rootwait rw console=tty1 cpu
 "$HERE/patches/apply.sh" "$K"
 cp "$HERE"/dts/tegra114-microsoft-surface-2*.dts "$K/arch/arm/boot/dts/nvidia/"
 grep -q microsoft-surface-2.dtb "$K/arch/arm/boot/dts/nvidia/Makefile" || \
-  sed -i 's/^\(\s*\)tegra114-asus-tf701t.dtb \\/&\n\1tegra114-microsoft-surface-2.dtb \\\n\1tegra114-microsoft-surface-2-dfll.dtb \\/' "$K/arch/arm/boot/dts/nvidia/Makefile"
+  sed -i 's/^\(\s*\)tegra114-asus-tf701t.dtb \\/&\n\1tegra114-microsoft-surface-2.dtb \\\n\1tegra114-microsoft-surface-2-dfll.dtb \\\n\1tegra114-microsoft-surface-2-drm.dtb \\/' "$K/arch/arm/boot/dts/nvidia/Makefile"
 
 cd "$K"
 [ -f .config ] || make tegra_defconfig
@@ -32,6 +32,14 @@ cp arch/arm/boot/dts/nvidia/tegra114-microsoft-surface-2-dfll.dtb "$OUT/s2-mainl
 rm -rf "$OUT/stage"; make INSTALL_MOD_PATH="$OUT/stage/usr" INSTALL_MOD_STRIP=1 modules_install >/dev/null
 rm -f "$OUT"/stage/usr/lib/modules/*/build
 tar -C "$OUT/stage" -cf "$OUT/modules.tar" usr; rm -rf "$OUT/stage"
+# boot-drm.efi: same kernel + tegra-drm and the panel driver, with the display DT. Separate image
+# because tegra-drm would also bind (and kick out simpledrm) with the base DT's DC nodes.
+make -j$J nvidia/tegra114-microsoft-surface-2-drm.dtb
+cp arch/arm/boot/dts/nvidia/tegra114-microsoft-surface-2-drm.dtb "$OUT/s2-mainline-drm.dtb"
+./scripts/config --enable DRM_TEGRA --enable DRM_PANEL_SAMSUNG_LTL106HL02 --set-str CMDLINE "dtb=s2-mainline-drm.dtb $BASE"
+make olddefconfig >/dev/null; make -j$J zImage; cp arch/arm/boot/zImage "$OUT/boot-drm.efi"
+./scripts/config --disable DRM_TEGRA --disable DRM_PANEL_SAMSUNG_LTL106HL02 --set-str CMDLINE "dtb=s2-mainline.dtb $BASE"
+make olddefconfig >/dev/null
 cp "$HERE/kswitch" "$OUT/"
 cp .config "$OUT/config"
 ( cd "$OUT" && sha256sum boot-*.efi *.dtb modules.tar > SHA256SUMS )
