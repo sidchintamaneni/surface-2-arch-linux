@@ -10,4 +10,6 @@
 	status = "okay";
 	vdd-cpu-supply = <&vdd_cpu>;
 	nvidia,i2c-fs-rate = <400000>;
+	/* missing from tegra114.dtsi; required by clk-dfll (Tegra124 uses 12500) */
+	nvidia,sample-rate = <12500>;
 };
