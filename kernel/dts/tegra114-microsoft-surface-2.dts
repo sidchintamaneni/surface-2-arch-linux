@@ -205,6 +205,20 @@
 						regulator-boot-on;
 					};
 
+					/*
+					 * SoC core rail (SMPS4+5+7 ganged), read back as 1.10 V
+					 * under the 5.17 kernel. Never below that: the display and
+					 * EMC still run on the firmware's clocks, so core DVFS may
+					 * raise it (OPPs go up to 1.35 V) but must not lower it.
+					 */
+					vdd_core: smps457 {
+						regulator-name = "vdd-core";
+						regulator-min-microvolt = <1100000>;
+						regulator-max-microvolt = <1390000>;
+						regulator-always-on;
+						regulator-boot-on;
+					};
+
 					ldo3 {
 					};
 
@@ -243,6 +257,8 @@
 
 	pmc@7000e400 {
 		nvidia,invert-interrupt;
+		/* the PMC core power domain (mmc, usb, sound...) needs its supply */
+		core-supply = <&vdd_core>;
 	};
 
 	ahub@70080000 {
@@ -314,13 +330,23 @@
 		nvidia,xcvr-hsslew = <12>;
 	};
 
+	/*
+	 * Backlight: left exactly as the UEFI firmware set it. Probing the Tegra PWM
+	 * resets the controller and the backlight goes dark (no panel driver yet to
+	 * turn it back on). Re-enable together with a real panel/DRM driver.
+	 */
 	backlight: backlight {
 		compatible = "pwm-backlight";
+		status = "disabled";
 		enable-gpios = <&gpio TEGRA_GPIO(CC, 2) GPIO_ACTIVE_HIGH>;
 		pwms = <&pwm 0 100000>;
 		brightness-levels = <1 255>;
 		num-interpolated-steps = <254>;
 		default-brightness-level = <128>;
+	};
+
+	pwm@7000a000 {
+		status = "disabled";
 	};
 
 	gpio-keys {

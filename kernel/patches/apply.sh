@@ -25,4 +25,42 @@ if 'surface: dtb=' not in s:
     s = s.replace(old, new); open(p, 'w').write(s)
 PY
 echo "stub patch applied"
+# Surface RT/2 boot through Windows' UEFI: Linux runs NON-SECURE under Microsoft's TrustZone
+# monitor. tegra_init_early() writes the EVP CPU reset vector and SB_CTRL (secure-only
+# registers): that faults instantly, before any console (silent hang after "Exiting boot
+# services"). Skip it on these machines. Secondary CPUs need a firmware method instead
+# (Open-RT uses Surface-specific smp_ops); until that's ported, boot with nosmp.
+python3 - "$K/arch/arm/mach-tegra/tegra.c" <<'PY'
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = "\tof_register_trusted_foundations();\n\ttegra_cpu_reset_handler_init();"
+new = ("\tof_register_trusted_foundations();\n"
+       "\t/* surface: non-secure under Windows' TrustZone, EVP/SB_CTRL writes fault */\n"
+       "\tif (of_machine_is_compatible(\"microsoft,surface-2\") ||\n"
+       "\t    of_machine_is_compatible(\"microsoft,surface-rt\"))\n"
+       "\t\treturn;\n"
+       "\ttegra_cpu_reset_handler_init();")
+if 'surface: non-secure' not in s:
+    assert old in s, 'tegra.c: tegra_init_early not found'
+    s = s.replace(old, new); open(p, 'w').write(s)
+PY
+echo "tegra TrustZone patch applied"
+# The Tegra114 clock init table re-parents DISP1/DISP2 and the DSI LP clocks to PLL_P at
+# boot. On the Surface 2 the display runs on the UEFI framebuffer (efifb), which the
+# firmware set up on PLL_D: re-parenting it mid-scanout garbles the screen, then it goes
+# black. Leave the display clocks exactly as the firmware configured them.
+python3 - "$K/drivers/clk/tegra/clk-tegra114.c" <<'PY'
+import sys, re
+p = sys.argv[1]; s = open(p).read()
+if 'surface: keep firmware display clocks' not in s:
+    n = 0
+    for c in ('DISP1', 'DISP2', 'DSIALP', 'DSIBLP'):
+        s, k = re.subn(r'\n\t\{ TEGRA114_CLK_%s, TEGRA114_CLK_PLL_P, [0-9]+, 0 \},' % c, '', s); n += k
+    assert n == 4, 'clk-tegra114.c: expected 4 display clock entries, found %d' % n
+    s = s.replace('static struct tegra_clk_init_table init_table[] __initdata = {',
+                  '/* surface: keep firmware display clocks (DISP1/2, DSIA/B LP removed) */\n'
+                  'static struct tegra_clk_init_table init_table[] __initdata = {', 1)
+    open(p, 'w').write(s)
+PY
+echo "display clock patch applied"
 echo "patches applied"

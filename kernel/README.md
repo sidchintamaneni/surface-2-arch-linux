@@ -1,7 +1,7 @@
 # Mainline kernel for the Surface 2 (experimental)
 
 Linux **7.4-rc5** + a Surface 2 device tree ported from Open-RT's 5.17 DTB + two local patches.
-Status: **builds; not yet booted on hardware.**
+Status: **boots on hardware** (2026-12-03): eMMC, Wi-Fi, Type Cover, touch, sensors, efifb display. Not yet: sound (PLL_A won't lock), secondary CPUs (`nosmp`), DFLL CPU scaling, panel/backlight control.
 
 ## What's in here
 | File | What |
@@ -60,3 +60,9 @@ exit
 - 2026-12-03 kit2–kit4 (`efifb` fix, `panic=15`, `rootdelay=15`, `regulator_ignore_unused`): still black, **no automatic panic reboot**, so it hangs before mounting root. No ramoops output survived (cold power-off).
 - 2026-12-03 found: the EFI stub **ignores `dtb=` unless it can confirm Secure Boot is off** (`drivers/firmware/efi/libstub/fdt.c`). With Yahallo that state may read as unknown, and then the kernel gets an empty DT. Patched in `patches/apply.sh` (kit5). kit5 is **still black**, so either that wasn't it or there's a second problem. Next: reboot-markers (stub / early_initcall / late_initcall) to find how far it gets.
 - 2026-12-03 **don't** read RAM at `0xf8000000` from the 5.17 kernel via `/dev/mem` (a ramoops reader service): it **blanked the 5.17 display** (backlight on, no picture) until disabled. Pick a ramoops region from the EFI memory map that 5.17 doesn't use, and only read it with pstore, not `/dev/mem`.
+- 2026-12-03 **Reboot markers** (`patches/debug/s2mark.c`, plus a stub marker in `fdt.c`): the stub prints `Using DTB from command line` / `Exiting boot services...` (photo), then it hangs before `early_initcall`.
+- 2026-12-03 **Root cause #1, TrustZone:** under Windows' UEFI the kernel runs **non-secure**. `tegra_init_early()` → `tegra_cpu_reset_handler_set()` writes the EVP CPU reset vector and `SB_CTRL` (secure-only) and faults before any console. Open-RT avoids this with Surface-specific `smp_ops`, chosen in `setup_arch()` by `of_machine_is_compatible("microsoft,surface-rt-efi" / "microsoft,surface-2")` (found by disassembling their `boot.efi`). Our patch skips the reset-handler setup on Surface machines; boot with `nosmp` until the firmware CPU-start method is ported.
+- 2026-12-03 **Root cause #2, display clocks:** `clk-tegra114.c` `init_table` re-parents DISP1/DISP2 and DSIA/B-LP to PLL_P, so the efifb scanout tears (photo), then goes black. Patched out.
+- 2026-12-03 **Root cause #3, backlight:** probing `pwm-tegra` resets the PWM and the backlight goes off. PWM + `pwm-backlight` are disabled in the DT for now (the firmware's brightness stays).
+- 2026-12-03 **Root cause #4, PMC core domain:** everything (mmc, usb, sound, wifi pwrseq) waited on `/pmc@7000e400/core-domain`, which needs `core-supply`. Added `vdd_core` = Palmas SMPS457 (read back as 1.10 V), min 1.10 V so core DVFS can raise it but never lower it below the firmware's level.
+- 2026-12-03 ✅ **7.4.0-rc5 boots to userspace.** Remaining: `clk_pll_wait_for_lock: Timed out waiting for pll pll_a lock` (no sound card), `WARNING clk.c:296 tegra_init_from_table`, no reboot (the PMC restart doesn't fire, so hangs need the power button), `nosmp`.
