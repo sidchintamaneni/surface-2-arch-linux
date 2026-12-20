@@ -26,7 +26,12 @@
 	panel@0 {
 		compatible = "samsung,ltl106hl02-001";
 		reg = <0>;
-		reset-gpios = <&gpio TEGRA_GPIO(K, 6) GPIO_ACTIVE_HIGH>;
+		/*
+		 * No reset-gpios: PK6 (which Open-RT's tree listed as the panel reset)
+		 * doesn't reset the panel (it keeps showing an image with PK6 low), but
+		 * PK6 low stops the touchscreen from reporting. Leave it as the firmware
+		 * set it (high), as Open-RT 5.17 effectively did.
+		 */
 		power-supply = <&fet4>;
 		backlight = <&backlight>;
 	};
