@@ -1,6 +1,15 @@
 # Mainline kernel for the Surface 2 (experimental)
 
-Linux **7.4-rc5**, plus a Surface 2 device tree ported from Open-RT's 5.17 DTB, plus the local patches in `patches/apply.sh`.
+Linux **7.4**, plus a Surface 2 device tree ported from Open-RT's 5.17 DTB, plus the local patches.
+
+**Kernel source:** [github.com/sidchintamaneni/linux](https://github.com/sidchintamaneni/linux), tag **`linux-surface-2-7.4.0.1`** (branch `surface-2/v7.4`). It's Linux 7.4 with every patch below as its own commit, the device trees, and `arch/arm/configs/surface2_defconfig`. The plan is to rebase it onto each new kernel release.
+
+```sh
+git clone -b linux-surface-2-7.4.0.1 --depth 1 https://github.com/sidchintamaneni/linux
+ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- kernel/make-kit.sh linux kit   # or: make LOCALVERSION= surface2_defconfig zImage modules dtbs
+```
+
+`patches/`, `dts/` and `surface2.config` here stay the working copy: `make-kit.sh` still applies them to a plain upstream tree.
 
 **Status (2026-12-09):** in daily use on the author's tablet as the default kernel (`boot-fast.efi`).
 - **Working:** eMMC, Wi-Fi, Type Cover, touch, sensors and auto-rotate, sound (speakers and headphones), reboot and shutdown, and **all 4 CPUs with DVFS up to 1.9125 GHz**. The display uses `simpledrm` on the UEFI framebuffer, with X on `modesetting`.
@@ -133,7 +142,7 @@ All entries are from 2026-12-03 unless noted.
 - 2026-12-15 **Restart without the power button:** arm32 restarts through EFI ResetSystem now (kit21+). Confirmed: kit22 restarted on its own. kit23 is the default.
 - 2026-12-16 **kit26-30 (overnight UniSphere port):** battery (I²C3 at 100 kHz), digital mics, `tegra-vde` H.264 (+ mutex fix, upstream candidate 0007), render-only `tegra-drm` + Grate/Mesa GLES2 (host1x firewall off), both cameras streaming raw frames. **kit30 is the default** (`boot-kit23.efi` kept for rollback: `kswitch try /boot/efi/boot-kit23.efi`). A kernel-update guard (`kit-test-guard`) reboots a test kernel back to the default if it loses the bridge for 6 min.
 - 2026-12-16 **`boot-drm` (kit30) + GPU, attended:** the panel lights up on `tegra-drm` and X runs on it, but **the touchscreen sends no interrupts at all** in this mode (the i2c-hid chip still answers its descriptor). Same symptom as the Dec 3 drm tests. Not the cause: re-binding `i2c_hid`, or driving the panel reset line PK6 high. Next: diff against Open-RT 5.17 (config + DT), where `tegra-drm` and touch worked together. Until then the GPU can't drive the desktop.
-- 2026-12-20 **Touch on `boot-drm`, found:** the panel driver drives PK6 (Open-RT's "panel reset") low and leaves it there, and the touchscreen stops reporting while PK6 is low. PK6 doesn't reset the panel (it keeps showing an image with PK6 low). Fix: no `reset-gpios` on the panel, so PK6 stays high as the firmware set it (what Open-RT 5.17 effectively did). Touch works on `boot-drm` with that change. **Type Cover:** detected at boot but sends no keypresses, on both 7.4 and 5.17; it last worked Dec 13. Likely the cover or its connector, not the kernel.
+- 2026-12-20 **Touch on `boot-drm`, found:** the panel driver drives PK6 (Open-RT's "panel reset") low and leaves it there, and the touchscreen stops reporting while PK6 is low. PK6 doesn't reset the panel (it keeps showing an image with PK6 low). Fix: no `reset-gpios` on the panel, so PK6 stays high as the firmware set it (what Open-RT 5.17 effectively did). Touch works on `boot-drm` with that change. **Type Cover:** works again (kit30, Dec 20: keyboard and touchpad). It was flaky on some boots that day (not detected, or detected but silent), on both 7.4 and 5.17, so it's worth a detach/reattach if it doesn't respond.
 - 2026-12-15 Lesson: never read FUSE registers raw through `/dev/mem`. With the fuse clock gated it hangs the bus (the tablet froze). Read `/sys/bus/nvmem/devices/fuse/nvmem` instead.
 - 2026-12-16 wm8962 SYSCLK fix sent upstream (v1); Sashiko flagged a DAPM race; v2 takes the DAPM mutex in `hw_params`.
 
